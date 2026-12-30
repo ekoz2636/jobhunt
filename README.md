@@ -122,3 +122,7 @@ Log: `journalctl --user -u jobhunt.service`. Switch off: `systemctl --user disab
 ```
 python3 -m unittest discover -s tests
 ```
+
+## License
+
+[MIT](LICENSE)
