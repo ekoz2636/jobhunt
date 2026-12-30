@@ -1,0 +1,11 @@
+[Unit]
+Description=jobhunt: поиск удалённых вакансий (PHP, TypeScript fullstack, Go)
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/jobhunt
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecCondition=/bin/sh -c '[ "$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null)" != "u 1" ]'
+ExecStart=/usr/bin/python3 -m jobhunt run
+TimeoutStartSec=90min

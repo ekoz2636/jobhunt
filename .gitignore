@@ -1,0 +1,15 @@
+# Личное: настройки, резюме, база, найденные вакансии, рабочие заметки
+/config.toml
+/systemd/jobhunt.service
+/var/
+/out/
+/docs/
+*.docx
+*.pdf
+*.sqlite3
+*.bundle
+.env
+
+__pycache__/
+.claude/
+.superpowers/

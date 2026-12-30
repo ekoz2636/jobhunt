@@ -1,0 +1,34 @@
+# Скопируйте этот файл в config.toml и впишите свои значения; config.toml в git не попадает.
+cv_path = "/path/to/cv.docx"
+max_age_days = 30
+salary_min_usd_month = 3000
+# Страны, резидентом которых можно нанять кандидата.
+# Модель сверяет с этим списком ограничения, написанные в вакансии;
+# страна в подписи площадки сама по себе ограничением не считается.
+allowed_countries = ["Georgia", "Armenia"]
+# Что модели нужно знать о кандидате сверх резюме, по-английски, по одной строке на факт.
+candidate_notes = []
+employment = ["full_time", "contract"]
+# Оценка модели (0-100): ниже порога вакансия отклоняется и в выгрузку не попадает.
+min_fit = 40
+# Найм только из Европы (Грузия Европой не считается) отнимает столько очков оценки.
+europe_penalty = 20
+sources = ["himalayas", "hn", "larajobs", "jobicy", "workingnomads", "wwr", "jobspresso", "remoteok", "remotive",
+           "workable", "remotefirstjobs", "getonbrd", "jobgether", "telegram", "djinni", "habr",
+           "getmatch", "landingjobs", "arbeitnow", "wpjobs", "hnjobs", "ats"]
+# Публичные каналы Telegram, читаются через t.me/s/<канал>
+telegram_channels = ["remote_php_jobs"]
+# Правила, которые отсеивают вакансии до модели. Пусто: правила только проверяются, отчёт печатает
+# `python3 -m jobhunt rules`. Имена: other_backend, go_required, office_label.
+drop_rules = []
+user_agent = "jobhunt/0.1 (personal job search)"
+
+[llm]
+command = "claude"
+model = "sonnet"
+effort = "medium"
+batch_size = 8
+max_batches_per_run = 10
+# Сколько пачек модель проверяет одновременно.
+parallel_batches = 3
+timeout_sec = 600

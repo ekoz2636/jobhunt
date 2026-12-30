@@ -1,0 +1,10 @@
+[Unit]
+Description=jobhunt: запуск каждый день в 10:00
+
+[Timer]
+OnCalendar=*-*-* 10:00
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target
