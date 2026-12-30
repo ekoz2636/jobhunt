@@ -1,34 +1,25 @@
-# Скопируйте этот файл в config.toml и впишите свои значения; config.toml в git не попадает.
+# Technical settings. Copy this file to config.toml and edit the copy: git ignores it.
+# What counts as a suitable job is set in filters.toml.
+
+# Your CV, a .docx file. The model reads it without the first paragraph (the name) and the contact lines.
 cv_path = "/path/to/cv.docx"
-max_age_days = 30
-salary_min_usd_month = 3000
-# Страны, резидентом которых можно нанять кандидата.
-# Модель сверяет с этим списком ограничения, написанные в вакансии;
-# страна в подписи площадки сама по себе ограничением не считается.
-allowed_countries = ["Georgia", "Armenia"]
-# Что модели нужно знать о кандидате сверх резюме, по-английски, по одной строке на факт.
-candidate_notes = []
-employment = ["full_time", "contract"]
-# Оценка модели (0-100): ниже порога вакансия отклоняется и в выгрузку не попадает.
-min_fit = 40
-# Найм только из Европы (Грузия Европой не считается) отнимает столько очков оценки.
-europe_penalty = 20
+
+# Job boards to read, in this order: of two copies of a posting the one from the earlier board is checked.
 sources = ["himalayas", "hn", "larajobs", "jobicy", "workingnomads", "wwr", "jobspresso", "remoteok", "remotive",
            "workable", "remotefirstjobs", "getonbrd", "jobgether", "telegram", "djinni", "habr",
            "getmatch", "landingjobs", "arbeitnow", "wpjobs", "hnjobs", "ats"]
-# Публичные каналы Telegram, читаются через t.me/s/<канал>
+# Public Telegram channels for the "telegram" source, read through t.me/s/<channel>.
 telegram_channels = ["remote_php_jobs"]
-# Правила, которые отсеивают вакансии до модели. Пусто: правила только проверяются, отчёт печатает
-# `python3 -m jobhunt rules`. Имена: other_backend, go_required, office_label.
-drop_rules = []
 user_agent = "jobhunt/0.1 (personal job search)"
 
 [llm]
 command = "claude"
 model = "sonnet"
 effort = "medium"
+# Postings in one request to the model.
 batch_size = 8
+# At most this many requests in one run; 0 means no limit.
 max_batches_per_run = 10
-# Сколько пачек модель проверяет одновременно.
+# Requests to the model at the same time.
 parallel_batches = 3
 timeout_sec = 600

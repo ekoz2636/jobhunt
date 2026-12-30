@@ -1,5 +1,5 @@
 [Unit]
-Description=jobhunt: запуск каждый день в 10:00
+Description=jobhunt: run every day at 10:00
 
 [Timer]
 OnCalendar=*-*-* 10:00

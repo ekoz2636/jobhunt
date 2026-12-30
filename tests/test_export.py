@@ -14,25 +14,25 @@ GENERATED = "2026-12-15 09:30"
 
 
 def acc(id=1, title="PHP Engineer", company="Acme", url="https://a.example/job", apply_url="",
-        contacts=(), summary="Кратко", decided_at=RUN, first_seen=RUN, fit=80, flags=None,
+        contacts=(), summary="In short", decided_at=RUN, first_seen=RUN, fit=80, flags=None,
         facts=None, location="", posted_at="2026-12-14", source="src"):
     base = {
         "php_role": True, "seniority": "senior", "remote": True, "geo_ok": "yes",
-        "geo_note": "весь мир", "russia": "ok", "employment": ["full_time"],
+        "geo_note": "worldwide", "russia": "ok", "employment": ["full_time"],
         "salary_min_usd_month": None, "salary_max_usd_month": None, "salary_note": "",
         "contacts": list(contacts), "fit": fit, "summary": summary,
     }
     if facts is not None:
         base = facts
     if flags is None:
-        flags = ["зарплата не указана"]  # the acceptance rules add this flag when there is no salary
+        flags = ["salary not stated"]  # the acceptance rules add this flag when there is no salary
     v = Vacancy(source=source, source_id=str(id), url=url, title=title, company=company,
                 location=location, posted_at=posted_at, apply_url=apply_url)
     return StoredVacancy(id=id, vacancy=v, status="accepted", reason="", facts=base, fit=fit,
                          flags=list(flags), first_seen=first_seen, decided_at=decided_at)
 
 
-def rej(id=100, title="Laravel dev", company="Beta", reason="география: US only", source="src",
+def rej(id=100, title="Laravel dev", company="Beta", reason="location: US only", source="src",
         url="https://b.example/job"):
     v = Vacancy(source=source, source_id=str(id), url=url, title=title, company=company)
     return StoredVacancy(id=id, vacancy=v, status="rejected", reason=reason, facts={}, fit=0,
@@ -41,22 +41,22 @@ def rej(id=100, title="Laravel dev", company="Beta", reason="география:
 
 class ExportTest(unittest.TestCase):
     def test_format_salary(self):
-        self.assertEqual(format_salary({"salary_min_usd_month": None, "salary_max_usd_month": None, "salary_note": ""}), "не указана")
-        self.assertEqual(format_salary({"salary_min_usd_month": 5000.0, "salary_max_usd_month": 7000, "salary_note": "EUR 70-90k/yr"}), "$5000–7000/мес · EUR 70-90k/yr")
-        self.assertEqual(format_salary({"salary_min_usd_month": 5000, "salary_max_usd_month": None, "salary_note": ""}), "от $5000/мес")
-        self.assertEqual(format_salary({"salary_min_usd_month": None, "salary_max_usd_month": 7000, "salary_note": ""}), "до $7000/мес")
+        self.assertEqual(format_salary({"salary_min_usd_month": None, "salary_max_usd_month": None, "salary_note": ""}), "not stated")
+        self.assertEqual(format_salary({"salary_min_usd_month": 5000.0, "salary_max_usd_month": 7000, "salary_note": "EUR 70-90k/yr"}), "$5000–7000/month · EUR 70-90k/yr")
+        self.assertEqual(format_salary({"salary_min_usd_month": 5000, "salary_max_usd_month": None, "salary_note": ""}), "from $5000/month")
+        self.assertEqual(format_salary({"salary_min_usd_month": None, "salary_max_usd_month": 7000, "salary_note": ""}), "up to $7000/month")
 
     def test_format_salary_tolerates_garbage(self):
-        self.assertEqual(format_salary({}), "не указана")
-        self.assertEqual(format_salary({"salary_min_usd_month": "lots", "salary_max_usd_month": True, "salary_note": None}), "не указана")
+        self.assertEqual(format_salary({}), "not stated")
+        self.assertEqual(format_salary({"salary_min_usd_month": "lots", "salary_max_usd_month": True, "salary_note": None}), "not stated")
 
     def test_huge_salary_is_not_a_salary(self):
         huge = 10**400
-        self.assertEqual(format_salary({"salary_min_usd_month": huge}), "не указана")
-        self.assertEqual(format_salary({"salary_min_usd_month": huge, "salary_max_usd_month": 7000}), "до $7000/мес")
+        self.assertEqual(format_salary({"salary_min_usd_month": huge}), "not stated")
+        self.assertEqual(format_salary({"salary_min_usd_month": huge, "salary_max_usd_month": 7000}), "up to $7000/month")
         facts = {"salary_min_usd_month": huge, "salary_max_usd_month": -huge}
         h = render_html([acc(facts=facts)], [], GENERATED, RUN)
-        self.assertIn("<td>не указана</td>", h)
+        self.assertIn("<td>not stated</td>", h)
 
     def test_safe_link(self):
         self.assertEqual(safe_link("https://a.example/x"), "https://a.example/x")
@@ -67,29 +67,29 @@ class ExportTest(unittest.TestCase):
 
     def test_html_lists_accepted_with_links_and_contacts(self):
         h = render_html([acc(title="Senior PHP Engineer", url="https://a.example/job", contacts=["jobs@acme.example", "https://a.example/apply"], apply_url="https://a.example/form")], [], GENERATED, RUN)
-        for part in ('href="https://a.example/job"', "Senior PHP Engineer", 'href="mailto:jobs@acme.example"', 'href="https://a.example/apply"', "зарплата не указана"):
+        for part in ('href="https://a.example/job"', "Senior PHP Engineer", 'href="mailto:jobs@acme.example"', 'href="https://a.example/apply"', "salary not stated"):
             self.assertIn(part, h)
         self.assertIn('target="_blank" rel="noopener noreferrer"', h)
 
     def test_html_head_and_header_line(self):
         h = render_html([acc(id=1), acc(id=2)], [], "2026-12-16 10:45", RUN)
-        for part in ('<html lang="ru">', '<meta charset="utf-8">', '<meta name="referrer" content="no-referrer">',
+        for part in ('<html lang="en">', '<meta charset="utf-8">', '<meta name="referrer" content="no-referrer">',
                      "default-src 'none'; style-src 'unsafe-inline'", "prefers-color-scheme: dark"):
             self.assertIn(part, h)
-        self.assertIn('<p class="meta">Собрано 2026-12-16 10:45 · порция от 2026-12-15 09:00 · вакансий: 2</p>', h)
+        self.assertIn('<p class="meta">Built 2026-12-16 10:45 · batch of 2026-12-15 09:00 · postings: 2</p>', h)
         self.assertNotIn("<script", h)
         self.assertNotIn(" onerror", h)
 
     def test_html_has_no_apply_link(self):
         h = render_html([acc(url="https://a.example/job", apply_url="https://a.example/form")], [], GENERATED, RUN)
-        self.assertNotIn("Отклик", h)
+        self.assertNotIn("Apply", h)
         self.assertNotIn("https://a.example/form", h)
         self.assertIn('href="https://a.example/job"', h)
-        self.assertIn("<th>Контакты</th>", h)
+        self.assertIn("<th>Contacts</th>", h)
 
     def test_html_empty(self):
         h = render_html([], [], GENERATED, RUN)
-        self.assertIn("Подходящих вакансий пока нет", h)
+        self.assertIn("No suitable postings yet", h)
         self.assertNotIn("<table class=\"main\"", h)
 
     def test_html_escapes_hostile_text_and_drops_hostile_links(self):
@@ -100,12 +100,12 @@ class ExportTest(unittest.TestCase):
         self.assertIn("javascript:alert(2)", h)  # shown as plain text
 
     def test_html_notes_come_only_from_flags(self):
-        h = render_html([acc(flags=["зарплата не указана", "география неясна", "география неясна"])], [], GENERATED, RUN)
-        self.assertEqual(h.count("зарплата не указана"), 1)
-        self.assertEqual(h.count("география неясна"), 1)
+        h = render_html([acc(flags=["salary not stated", "location unclear", "location unclear"])], [], GENERATED, RUN)
+        self.assertEqual(h.count("salary not stated"), 1)
+        self.assertEqual(h.count("location unclear"), 1)
         h = render_html([acc(flags=[])], [], GENERATED, RUN)
-        self.assertNotIn("зарплата не указана", h)
-        self.assertIn("<td>не указана</td>", h)
+        self.assertNotIn("salary not stated", h)
+        self.assertIn("<td>not stated</td>", h)
 
     def test_html_date_and_fit_cells_do_not_wrap(self):
         h = render_html([acc()], [], GENERATED, RUN)
@@ -117,23 +117,23 @@ class ExportTest(unittest.TestCase):
         self.assertLess(h.index("Zzz"), h.index("Aaa"))
 
     def test_html_rejected_block(self):
-        h = render_html([], [rej(title="Laravel dev", reason="география: US only")], GENERATED, RUN)
-        self.assertIn("Отсеяно после проверки: 1", h)
-        self.assertIn("география: US only", h)
+        h = render_html([], [rej(title="Laravel dev", reason="location: US only")], GENERATED, RUN)
+        self.assertIn("Rejected after a check: 1", h)
+        self.assertIn("location: US only", h)
 
     def test_html_renders_accepted_with_empty_or_odd_facts(self):
         for facts in ({}, {"contacts": "a@b.example", "employment": "full_time", "salary_min_usd_month": "x", "summary": None, "geo_note": None},
                       {"contacts": [None, 5, "a@b.example"], "employment": [None, "weird"]}):
-            h = render_html([acc(facts=facts, location="Лиссабон")], [], GENERATED, RUN)
-            self.assertIn("не указана", h)
-        self.assertIn("Лиссабон", h)
+            h = render_html([acc(facts=facts, location="Lisbon")], [], GENERATED, RUN)
+            self.assertIn("not stated", h)
+        self.assertIn("Lisbon", h)
         self.assertIn('href="mailto:a@b.example"', h)
         self.assertIn("weird", h)
 
     def test_html_problems_block_under_the_header_line_with_escaped_items(self):
-        h = render_html([acc()], [], GENERATED, RUN, problems=["himalayas: HttpError: 503", "Модель: <b>bold</b>"])
+        h = render_html([acc()], [], GENERATED, RUN, problems=["himalayas: HttpError: 503", "Model: <b>bold</b>"])
         self.assertIn('<div class="problems">', h)
-        self.assertIn("Проблемы последнего запуска", h)
+        self.assertIn("Problems of the last run", h)
         self.assertEqual(h.count("<li>"), 2)
         self.assertIn("<li>himalayas: HttpError: 503</li>", h)
         self.assertIn("&lt;b&gt;bold&lt;/b&gt;", h)
@@ -146,12 +146,12 @@ class ExportTest(unittest.TestCase):
     def test_html_without_problems_has_no_block(self):
         for h in (render_html([acc()], [], GENERATED, RUN), render_html([], [], GENERATED, RUN, problems=[])):
             self.assertNotIn('<div class="problems">', h)
-            self.assertNotIn("Проблемы последнего запуска", h)
+            self.assertNotIn("Problems of the last run", h)
 
     def test_html_queue_note_ends_the_header_line(self):
         h = render_html([acc()], [], GENERATED, RUN, queued=7)
-        self.assertRegex(h, r'<p class="meta">[^<]* · в очереди на проверку: 7</p>')
-        self.assertNotIn("в очереди", render_html([acc()], [], GENERATED, RUN, queued=0))
+        self.assertRegex(h, r'<p class="meta">[^<]* · waiting for the model: 7</p>')
+        self.assertNotIn("waiting", render_html([acc()], [], GENERATED, RUN, queued=0))
 
     def test_email_with_query_or_path_characters_is_plain_text(self):
         for contact in ("a@b.co?subject=x", "a@b.co&x=1", "a@b.co%20x", "a@b.co/path"):
@@ -161,7 +161,7 @@ class ExportTest(unittest.TestCase):
 
     def test_html_labels(self):
         h = render_html([acc(facts={"employment": ["full_time", "contract", "part_time", "internship", "other", "x"]}, posted_at="")], [], GENERATED, RUN)
-        self.assertIn("full-time, контракт, part-time, стажировка, другое, x", h)
+        self.assertIn("full-time, contract, part-time, internship, other, x", h)
         self.assertIn("—", h)
 
     def test_html_has_no_new_highlight(self):
@@ -171,11 +171,11 @@ class ExportTest(unittest.TestCase):
 
     def test_html_header_line_without_a_batch(self):
         h = render_html([], [], GENERATED, "")
-        self.assertIn('<p class="meta">Собрано 2026-12-15 09:30 · вакансий: 0</p>', h)
-        self.assertNotIn("порция от", h)
+        self.assertIn('<p class="meta">Built 2026-12-15 09:30 · postings: 0</p>', h)
+        self.assertNotIn("batch of", h)
 
     def test_html_archive_link_follows_the_table_and_the_rejected_block(self):
-        link = '<p class="meta"><a href="archive/">Прежние порции</a></p>'
+        link = '<p class="meta"><a href="archive/">Earlier batches</a></p>'
         h = render_html([acc()], [rej()], GENERATED, RUN, archive_link=True)
         self.assertEqual(h.count(link), 1)
         self.assertGreater(h.index(link), h.index("</details>"))
@@ -187,7 +187,7 @@ class ExportTest(unittest.TestCase):
 def _add(s: Store, sid: str, title: str, status: str, fit: int = 70) -> None:
     vid = s.add(Vacancy(source="s", source_id=sid, url="https://a.example/" + sid, title=title, company="Acme"),
                 "ready", "", RUN)
-    s.save_verdict(vid, status, "причина" if status == "rejected" else "", {"contacts": []}, fit, [], RUN)
+    s.save_verdict(vid, status, "reason" if status == "rejected" else "", {"contacts": []}, fit, [], RUN)
 
 
 class ExportBatchTest(unittest.TestCase):
@@ -225,7 +225,7 @@ class ExportBatchTest(unittest.TestCase):
         self.assertIn("Second PHP", page)
         self.assertLess(page.index("Second PHP"), page.index("First PHP"))  # fit DESC
         self.assertGreater(page.index("Rejected Laravel"), page.index("<details>"))
-        self.assertIn("Собрано 2026-12-15 09:30 · порция от 2026-12-15 09:30 · вакансий: 2", page)
+        self.assertIn("Built 2026-12-15 09:30 · batch of 2026-12-15 09:30 · postings: 2", page)
         self.assertEqual(self.archive(), ["vacancies-2026-12-15-093005.html"])
         self.assertEqual(self.stamps(), ["2026-12-15T09:30:05"] * 3)
 
@@ -237,7 +237,7 @@ class ExportBatchTest(unittest.TestCase):
         self.assertIn("First PHP", page)
         self.assertIn("Second PHP", page)
         self.assertIn("Rejected Laravel", page)
-        self.assertIn("Собрано 2026-12-15 14:00 · порция от 2026-12-15 09:30 · вакансий: 2", page)
+        self.assertIn("Built 2026-12-15 14:00 · batch of 2026-12-15 09:30 · postings: 2", page)
         self.assertEqual(self.archive(), sorted(before))
         self.assertEqual(self.stamps(), ["2026-12-15T09:30:05"] * 3)
 
@@ -253,7 +253,7 @@ class ExportBatchTest(unittest.TestCase):
         self.assertIn("Another rejected", page)
         for old in ("First PHP", "Second PHP", "Rejected Laravel"):
             self.assertNotIn(old, page)
-        self.assertIn("порция от 2026-12-16 09:00", page)
+        self.assertIn("batch of 2026-12-16 09:00", page)
         self.assertEqual(len(self.archive()), 2)
         self.assertEqual((self.out / "archive" / "vacancies-2026-12-15-093005.html").read_bytes(), first_archive)
         self.assertIn("Third PHP", self.page("vacancies-2026-12-16-090000.html", self.out / "archive"))
@@ -263,7 +263,7 @@ class ExportBatchTest(unittest.TestCase):
         self.assertEqual(export(self.store, self.cfg, self.T1), 0)
         self.assertEqual(self.archive(), [])
         self.assertEqual(self.stamps(), [""])
-        self.assertIn("Подходящих вакансий пока нет", self.page())
+        self.assertIn("No suitable postings yet", self.page())
         self.assertNotIn("Rejected Laravel", self.page())
         _add(self.store, "2", "New PHP", "accepted")
         self.assertEqual(export(self.store, self.cfg, self.T2), 1)
@@ -272,7 +272,7 @@ class ExportBatchTest(unittest.TestCase):
 
     def test_empty_store_writes_an_empty_page_without_archive(self):
         self.assertEqual(export(self.store, self.cfg, self.T1), 0)
-        self.assertIn('<p class="meta">Собрано 2026-12-15 09:30 · вакансий: 0</p>', self.page())
+        self.assertIn('<p class="meta">Built 2026-12-15 09:30 · postings: 0</p>', self.page())
         self.assertEqual(self.archive(), [])
         self.assertNotIn('href="archive/"', self.page())
 
@@ -289,15 +289,15 @@ class ExportBatchTest(unittest.TestCase):
     def test_archive_copy_has_no_problems_queue_note_or_link_but_the_main_page_has(self):
         self.assertEqual(self.first_batch(), 2)
         _add(self.store, "4", "Third PHP", "accepted")
-        export(self.store, self.cfg, self.T2, problems=["Модель: down"], queued=3)
+        export(self.store, self.cfg, self.T2, problems=["Model: down"], queued=3)
         main = self.page()
         archived = self.page("vacancies-2026-12-15-140000.html", self.out / "archive")
-        self.assertIn("Модель: down", main)
-        self.assertIn("в очереди на проверку: 3", main)
+        self.assertIn("Model: down", main)
+        self.assertIn("waiting for the model: 3", main)
         self.assertEqual(main.count('href="archive/"'), 1)
-        self.assertNotIn("Модель: down", archived)
-        self.assertNotIn("Проблемы последнего запуска", archived)
-        self.assertNotIn("в очереди", archived)
+        self.assertNotIn("Model: down", archived)
+        self.assertNotIn("Problems of the last run", archived)
+        self.assertNotIn("waiting", archived)
         self.assertNotIn("archive/", archived)
         self.assertIn("Third PHP", archived)
 
@@ -325,7 +325,7 @@ class ExportBatchTest(unittest.TestCase):
         for page in (self.page(), self.page("vacancies-2026-12-15-093005.html", self.out / "archive")):
             self.assertIn("Strong PHP", page)
             self.assertNotIn("Weak PHP", page)
-            self.assertIn("вакансий: 1", page)
+            self.assertIn("postings: 1", page)
         export(self.store, cfg, self.T2)  # the page rebuilt from the same batch
         self.assertIn("Strong PHP", self.page())
         self.assertNotIn("Weak PHP", self.page())

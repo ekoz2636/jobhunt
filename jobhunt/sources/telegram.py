@@ -63,4 +63,4 @@ def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
             continue
         yield from unique_fresh(parse(ctx.http.get_text(URL.format(channel=channel)), channel), ctx.cutoff, seen)
     if bad:
-        raise ValueError(f"недопустимое имя канала: {bad[0]!r}")
+        raise ValueError(f"invalid channel name: {bad[0]!r}")

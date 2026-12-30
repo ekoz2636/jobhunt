@@ -166,7 +166,7 @@ class ProbeTest(Base):
             ctx, _ = self.ctx({url("breezy", "captainbook"): HttpError("timeout")})
             with self.assertRaises(HttpError) as err:
                 list(ats.fetch(ctx))
-            self.assertIn("сайты найма не ответили: 1", str(err.exception))
+            self.assertIn("hiring sites did not answer: 1", str(err.exception))
             breezy = [p for p in self.store.ats_probes() if p.site == "breezy"][0]
             expected = ("missing", 0) if run == ats.UNKNOWN_RUNS else ("found", run)
             self.assertEqual((breezy.result, breezy.failures), expected, run)
@@ -285,7 +285,7 @@ class BoardsTest(Base):
             for v in ats.fetch(ctx):
                 got.append(v.source_id)
         self.assertEqual(got, ["second"])
-        self.assertIn("сайты найма не ответили: 1", str(err.exception))
+        self.assertIn("hiring sites did not answer: 1", str(err.exception))
 
     def test_greenhouse_unescapes_content(self):
         ctx, _ = self.ctx({})

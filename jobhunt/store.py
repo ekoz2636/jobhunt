@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jobhunt.model import Vacancy
+from jobhunt.prefilter import NO_STACK
 from jobhunt.textutil import dedupe_key
 
 MAX_ATTEMPTS = 3
@@ -55,9 +56,10 @@ _VACANCY_FIELDS = (
 )
 
 
-# SQL: the posting names PHP or one of its main frameworks.
-_NAMES_PHP = "(" + " OR ".join(f"title || ' ' || description LIKE '%{word}%'"
-                               for word in ("php", "laravel", "symfony", "yii")) + ")"
+# SQL by stack: the posting names it or one of its main frameworks.
+_NAMES = {stack: "(" + " OR ".join(f"title || ' ' || description LIKE '%{word}%'" for word in words) + ")"
+          for stack, words in (("php", ("php", "laravel", "symfony", "yii")),
+                               ("typescript_fullstack", ("typescript", "node.js", "nestjs")), ("go", ("golang",)))}
 
 
 @dataclass
@@ -153,7 +155,7 @@ class Store:
         """The queue for the model: PHP postings first, so the other stacks never hold them up, then the newest."""
         rows = self._db.execute(
             "SELECT * FROM vacancies WHERE status = 'ready' "
-            f"ORDER BY {_NAMES_PHP} DESC, posted_at = '', posted_at DESC, id"
+            f"ORDER BY {_NAMES["php"]} DESC, posted_at = '', posted_at DESC, id"
         ).fetchall()
         return [_to_stored(r) for r in rows]
 
@@ -200,12 +202,11 @@ class Store:
     def last_export(self) -> str:
         return self._db.execute("SELECT COALESCE(MAX(exported_at), '') FROM vacancies").fetchone()[0]
 
-    def php_companies(self) -> list[str]:
-        """Companies of postings that mention PHP (and were not rejected for their stack), newest first."""
+    def companies(self, stack: str) -> list[str]:
+        """Companies of postings that mention the stack (and were not rejected for theirs), newest first."""
         rows = self._db.execute(
-            "SELECT company FROM vacancies WHERE company <> '' AND reason NOT LIKE 'нет PHP%' "
-            f"AND reason NOT LIKE 'не тот стек%' AND {_NAMES_PHP} "
-            "GROUP BY company ORDER BY MAX(id) DESC"
+            f"SELECT company FROM vacancies WHERE company <> '' AND reason <> ? AND {_NAMES[stack]} "
+            "GROUP BY company ORDER BY MAX(id) DESC", (NO_STACK,)
         ).fetchall()
         return [r["company"] for r in rows]
 

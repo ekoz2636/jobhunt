@@ -40,13 +40,13 @@ class RaiseIfFailedTest(unittest.TestCase):
 
     def test_failures_raise_with_the_count(self):
         with self.assertRaises(HttpError) as err:
-            raise_if_failed(2, "не открылись страницы вакансий")
-        self.assertEqual(str(err.exception), "не открылись страницы вакансий: 2")
+            raise_if_failed(2, "posting pages did not open")
+        self.assertEqual(str(err.exception), "posting pages did not open: 2")
 
 
 def rfj_feeds(feed):
     """The same feed for every query of the source."""
-    return {remotefirstjobs.URL.format(feed=name): feed for name in remotefirstjobs.FEEDS}
+    return {remotefirstjobs.URL.format(feed=name): feed for name in ("php", "fullstack", "golang")}
 
 
 class RemoteFirstJobsTest(unittest.TestCase):
@@ -83,7 +83,7 @@ class RemoteFirstJobsTest(unittest.TestCase):
                            "https://remotefirstjobs.com/companies/x/jobs/first": "<html>redesigned</html>"})
         with self.assertRaises(HttpError) as err:
             self.assertEqual(list(remotefirstjobs.fetch(ctx)), [])
-        self.assertIn("не открылись страницы вакансий: 1", str(err.exception))
+        self.assertIn("posting pages did not open: 1", str(err.exception))
 
     def test_remotefirstjobs_failed_page_skips_only_that_item_and_reports(self):
         feed = rss(rfj_item("first"), rfj_item("second"))
@@ -94,7 +94,7 @@ class RemoteFirstJobsTest(unittest.TestCase):
             for v in remotefirstjobs.fetch(ctx):
                 got.append(v.source_id)
         self.assertEqual(got, ["second"])
-        self.assertIn("не открылись страницы вакансий: 1", str(err.exception))
+        self.assertIn("posting pages did not open: 1", str(err.exception))
 
 
 class DjinniTest(unittest.TestCase):

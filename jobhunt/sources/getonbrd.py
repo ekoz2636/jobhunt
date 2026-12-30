@@ -2,11 +2,10 @@
 from collections.abc import Iterator
 
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import FetchContext, job_list, join, label, salary, text, unique_fresh
+from jobhunt.sources._common import QUERIES, FetchContext, job_list, join, label, salary, text, unique_fresh
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "getonbrd"
-QUERIES = ("php", "laravel", "symfony", "typescript", "golang")
 URL = "https://www.getonbrd.com/api/v0/search/jobs?query={q}&per_page=100&expand=%5B%22company%22%5D"
 _TEXT_FIELDS = ("description", "functions", "desirable", "benefits", "projects")
 
@@ -38,5 +37,5 @@ def parse(payload: object) -> list[Vacancy]:
 
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
-    for q in QUERIES:
+    for q in ctx.queries(QUERIES):
         yield from unique_fresh(parse(ctx.http.get_json(URL.format(q=q))), ctx.cutoff, seen)

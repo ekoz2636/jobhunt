@@ -3,11 +3,10 @@ from collections.abc import Iterator
 from urllib.parse import quote
 
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import FetchContext, job_list, label, text, unique_fresh
+from jobhunt.sources._common import PHRASE_QUERIES, FetchContext, job_list, label, text, unique_fresh
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "workable"
-QUERIES = ("php", "laravel", "symfony", "full%20stack%20typescript", "golang")
 URL = "https://jobs.workable.com/api/v1/jobs?query={q}&workplace=remote"
 # Ordered by relevance, not by date: past the first pages the hits stop being about the query.
 MAX_PAGES = 3
@@ -36,7 +35,7 @@ def parse(payload: object) -> list[Vacancy]:
 
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
-    for q in QUERIES:
+    for q in ctx.queries(PHRASE_QUERIES):
         url = URL.format(q=q)
         for _ in range(MAX_PAGES):
             payload = ctx.http.get_json(url)

@@ -4,6 +4,7 @@ import unittest
 from jobhunt.http import HttpError
 from jobhunt.sources import REMOTE_ONLY, SOURCES, habr, hnjobs
 from jobhunt.sources._common import element_html, job_posting_ld
+from tests.fakes import ALL_QUERIES
 from tests.test_sources_json import make_ctx
 
 HABR_ITEM = {
@@ -31,7 +32,7 @@ def habr_page(description: str) -> str:
 
 
 def habr_responses(*items, pages=None):
-    responses = {habr.URL.format(q=q, n=1): habr_list() for q in habr.QUERIES}
+    responses = {habr.URL.format(q=q, n=1): habr_list() for q in ALL_QUERIES}
     responses[habr.URL.format(q="php", n=1)] = habr_list(*items)
     responses.update(pages or {})
     return responses
@@ -83,7 +84,7 @@ class HabrTest(unittest.TestCase):
             for v in habr.fetch(ctx):
                 got.append(v.source_id)
         self.assertEqual(got, ["2"])
-        self.assertIn("не открылись страницы вакансий: 1", str(err.exception))
+        self.assertIn("posting pages did not open: 1", str(err.exception))
 
     def test_habr_failed_page_skips_the_vacancy_and_reports(self):
         ctx, _ = make_ctx(habr_responses(HABR_ITEM))  # the page has no canned answer: HttpError
@@ -97,7 +98,7 @@ class HabrTest(unittest.TestCase):
         self.assertFalse([u for u in http.calls if "/vacancies/" in u and "api" not in u])
 
     def test_habr_pages_up_to_the_total_and_the_cap(self):
-        responses = {habr.URL.format(q=q, n=n): habr_list(total_pages=99) for q in habr.QUERIES for n in range(1, 99)}
+        responses = {habr.URL.format(q=q, n=n): habr_list(total_pages=99) for q in ALL_QUERIES for n in range(1, 99)}
         ctx, http = make_ctx(responses)
         list(habr.fetch(ctx))
         self.assertEqual(len([u for u in http.calls if "q=php&" in u]), habr.MAX_PAGES)

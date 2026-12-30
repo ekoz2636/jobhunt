@@ -54,4 +54,4 @@ def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
         v = parse_item(item)
         if is_fresh(v, ctx.cutoff):
             yield v
-    raise_if_failed(failed, "не открылись объявления")
+    raise_if_failed(failed, "posts did not open")

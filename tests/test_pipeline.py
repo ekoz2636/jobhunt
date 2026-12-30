@@ -13,15 +13,13 @@ from unittest import mock
 
 from jobhunt import pipeline
 from jobhunt.assess import AssessError
-from jobhunt.config import load
 from jobhunt.model import Vacancy
 from jobhunt.sources import himalayas, larajobs
 from jobhunt.store import Store
-from tests.fakes import FakeHttp
+from tests.fakes import ALL_PHRASES, FakeHttp, example_config
 from tests.test_profile import document, para
 from tests.test_rules import GOOD
 
-ROOT = Path(__file__).resolve().parent.parent
 NOW = datetime.datetime(2026, 12, 15, 9, 0, 0)
 STAMP = "2026-12-15T09:00:00"
 
@@ -82,7 +80,7 @@ class Base(unittest.TestCase):
             z.writestr("word/document.xml", document(para("Senior PHP developer")))
 
     def cfg_with(self, names=("a",), **kw):
-        base = load(ROOT / "config.example.toml")
+        base = example_config()
         fields = dict(
             root=self.dir, db_path=self.dir / "var" / "jobhunt.sqlite3", out_dir=self.dir / "out",
             llm_cwd=self.dir / "var" / "llm", lock_path=self.dir / "var" / "run.lock", cv_path=self.cv,
@@ -197,7 +195,7 @@ class RunTest(Base):
         seen = []
 
         def ats(ctx):
-            seen.extend(ctx.store.php_companies())
+            seen.extend(ctx.store.companies("php"))
             yield from ()
         s = self.run_pipeline({"ats": ats, "a": src(php("1"))})
         self.assertEqual((seen, s.errors), (["Co1"], {}))
@@ -213,10 +211,10 @@ class RunTest(Base):
     def test_rejected_by_rules_waits_for_a_batch_with_an_accepted_posting(self):
         s = self.run_pipeline({"a": src(php("1"))}, runner=runner_with(lambda vid: good_facts(php_role=False)))
         self.assertEqual((s.accepted, s.rejected, s.exported, s.assessed), (0, 1, 0, 1))
-        self.assertNotIn("Отсеяно после проверки", self.html())
+        self.assertNotIn("Rejected after a check", self.html())
         s = self.run_pipeline({"a": src(php("1"), php("2"))})
         self.assertEqual(s.exported, 1)
-        self.assertIn("Отсеяно после проверки: 1", self.html())
+        self.assertIn("Rejected after a check: 1", self.html())
 
     def test_batch_is_retried_once(self):
         calls = []
@@ -277,14 +275,14 @@ class RunTest(Base):
         rows = {r["source_id"]: (r["status"], r["fit"], r["reason"], r["flags"])
                 for r in self.store._db.execute("SELECT source_id, status, fit, reason, flags FROM vacancies")}
         self.assertEqual(rows["1"][:3], ("accepted", 50, ""))
-        self.assertIn("только Европа: −20", rows["1"][3])
-        self.assertEqual(rows["2"][:3], ("rejected", 35, "оценка 35 ниже 40 (только Европа: −20)"))
-        self.assertEqual(rows["3"][:3], ("rejected", 39, "оценка 39 ниже 40"))
+        self.assertIn("Europe only: −20", rows["1"][3])
+        self.assertEqual(rows["2"][:3], ("rejected", 35, "fit 35 below 40 (Europe only: −20)"))
+        self.assertEqual(rows["3"][:3], ("rejected", 39, "fit 39 below 40"))
         self.assertEqual(rows["4"][:3], ("accepted", 40, ""))
         page = self.html()
         self.assertIn('<td class="fit">50</td>', page)
         self.assertNotIn('<td class="fit">35</td>', page)
-        self.assertIn("оценка 39 ниже 40", page.split("<details>")[1])
+        self.assertIn("fit 39 below 40", page.split("<details>")[1])
 
     def test_facts_that_break_the_rules_fail_only_that_posting(self):
         facts = {1: good_facts(employment=5), 2: good_facts()}
@@ -325,8 +323,8 @@ class DropRulesTest(Base):
         s = self.run_pipeline({"a": src(php("1", **self.OFFICE), php("2"))}, runner=runner_with(calls=calls), cfg=cfg)
         self.assertEqual((s.dropped, s.assessed, s.accepted, len(calls), s.errors), (1, 1, 1, 1, {}))
         self.assertNotIn("Co1", calls[0])
-        self.assertIn("правило office_label: не удалёнка", self.html())
-        self.assertIn("Отсеяно правилами до модели: 1", pipeline.format_summary(s, cfg))
+        self.assertIn("rule office_label: not remote", self.html())
+        self.assertIn("Dropped by rules before the model: 1", pipeline.format_summary(s, cfg))
         self.assertEqual([v.vacancy.source_id for v in self.store.judged()], ["2"])  # no verdict of the model
 
     def test_an_unknown_rule_is_reported_and_drops_nothing(self):
@@ -421,13 +419,13 @@ class ModelPhaseFailureTest(Base):
         calls = []
         s = self.run_pipeline({"a": src(*posts(6))}, runner=failing_on(1, 2, 3, 4, calls=calls, how="foreign"))
         self.assertEqual((len(calls), s.failed, s.accepted), (2, 0, 0))  # an answer is not retried
-        self.assertIn("не содержит ни одной вакансии пачки", s.errors["model"])
+        self.assertIn("has no posting of the batch", s.errors["model"])
         self.assertEqual(self.attempts(*range(1, 7)), [("ready", 0)] * 6)
 
     def test_answer_without_any_id_between_good_batches_marks_that_batch(self):
         s = self.run_pipeline({"a": src(*posts(6))}, runner=failing_on(3, 4, how="foreign"))
         self.assertEqual((s.failed, s.accepted), (2, 4))
-        self.assertIn("не содержит ни одной вакансии пачки", s.errors["failed"])
+        self.assertIn("has no posting of the batch", s.errors["failed"])
 
     def test_posting_missing_from_a_good_answer_is_marked_and_reported(self):
         def partial(prompt, cfg):
@@ -435,7 +433,7 @@ class ModelPhaseFailureTest(Base):
             return {"results": [{"id": ids[0], **good_facts()}]}
         s = self.run_pipeline({"a": src(*posts(2))}, runner=partial)
         self.assertEqual((s.accepted, s.failed), (1, 1))
-        self.assertEqual(s.errors, {"failed": "в ответе модели нет вакансии"})
+        self.assertEqual(s.errors, {"failed": "the posting is missing from the model's answer"})
 
     def test_decide_crash_and_bad_fit_are_reported(self):
         facts = {1: good_facts(employment=5), 2: good_facts(fit="high")}
@@ -471,7 +469,7 @@ class ModelPhaseFailureTest(Base):
 
 
 class HimalayasPagingTest(Base):
-    QUERIES = himalayas.QUERIES
+    QUERIES = ALL_PHRASES
 
     @staticmethod
     def job(q, n, i):
@@ -603,23 +601,23 @@ class SummaryTest(Base):
         text = pipeline.format_summary(s, self.cfg)
         lines = text.splitlines()
         self.assertEqual(lines[0], "a: 2")
-        self.assertTrue(lines[1].startswith("bad: ошибка: RuntimeError: it broke"))
-        self.assertIn("Новых: 2, отфильтровано локально: 1, дубликатов: 0", text)
-        self.assertIn("Проверено: 1 (принято 1, отклонено 0), с ошибкой: 0", text)
-        self.assertIn("В очереди: 0", text)
-        self.assertIn(f"Файл: {self.cfg.out_dir / 'vacancies.html'} (новых вакансий: 1)", text)
+        self.assertTrue(lines[1].startswith("bad: error: RuntimeError: it broke"))
+        self.assertIn("New: 2, filtered locally: 1, duplicates: 0", text)
+        self.assertIn("Checked: 1 (accepted 1, rejected 0), failed: 0", text)
+        self.assertIn("Waiting: 0", text)
+        self.assertIn(f"File: {self.cfg.out_dir / 'vacancies.html'} (new postings: 1)", text)
 
     def test_format_summary_shows_model_and_profile_errors_without_control_characters(self):
         s = pipeline.RunSummary(errors={"model": "usage\x1b[31m limit", "profile": "no\x00 cv"})
         text = pipeline.format_summary(s, self.cfg_with(("a",)))
-        self.assertIn("Модель: ошибка: usage[31m limit", text)
-        self.assertIn("Профиль: ошибка: no cv", text)
+        self.assertIn("Model: error: usage[31m limit", text)
+        self.assertIn("CV: error: no cv", text)
         self.assertIsNone(re.search(r"[\x00-\x08\x0b-\x1f\x7f]", text))
 
     def test_format_summary_shows_the_check_failure_line(self):
-        s = pipeline.RunSummary(errors={"failed": "в ответе модели нет вакансии"})
+        s = pipeline.RunSummary(errors={"failed": "the posting is missing from the model's answer"})
         text = pipeline.format_summary(s, self.cfg_with(("a",)))
-        self.assertIn("Сбой проверки: в ответе модели нет вакансии", text)
+        self.assertIn("Check failed: the posting is missing from the model's answer", text)
 
 
 class ProblemsTest(Base):
@@ -627,11 +625,11 @@ class ProblemsTest(Base):
         cfg = self.cfg_with(("a", "b", "c"))
         self.store.add(php("1"), "error", "", STAMP)
         s = pipeline.RunSummary(errors={"c": "HttpError:\n503", "a": "boom", "model": "usage\x07 limit",
-                                        "profile": "no cv", "failed": "в ответе модели нет вакансии",
+                                        "profile": "no cv", "failed": "the posting is missing from the model's answer",
                                         "export": "ignored here"})
         self.assertEqual(pipeline.problem_lines(s, cfg, self.store), [
-            "a: boom", "c: HttpError: 503", "Профиль: no cv", "Модель: usage limit",
-            "Сбой проверки: в ответе модели нет вакансии", "Не удалось проверить за три попытки: 1"])
+            "a: boom", "c: HttpError: 503", "CV: no cv", "Model: usage limit",
+            "Check failed: the posting is missing from the model's answer", "Not checked after three attempts: 1"])
 
     def test_problem_lines_empty_when_nothing_is_wrong(self):
         self.assertEqual(pipeline.problem_lines(pipeline.RunSummary(), self.cfg_with(("a",)), self.store), [])
@@ -647,27 +645,27 @@ class ProblemsTest(Base):
 
     def test_queue_is_noted_on_the_page(self):
         self.run_pipeline({"a": src(*posts(2))}, runner=failing_on(1, 2))
-        self.assertIn("в очереди на проверку: 2", self.html())
-        self.assertIn("Модель: AssessError: usage limit", self.html())
+        self.assertIn("waiting for the model: 2", self.html())
+        self.assertIn("Model: AssessError: usage limit", self.html())
 
     def test_format_summary_leaves_out_the_file_line_when_the_export_failed(self):
         s = pipeline.RunSummary(errors={"export": "OSError: disk full"})
         text = pipeline.format_summary(s, self.cfg_with(("a",)))
-        self.assertIn("Выгрузка: ошибка: OSError: disk full", text)
-        self.assertNotIn("Файл:", text)
+        self.assertIn("Export: error: OSError: disk full", text)
+        self.assertNotIn("File:", text)
 
     def test_notification_problems_are_plain_sentences(self):
         cfg = self.cfg_with(("a", "b"))
         problems = lambda errors: pipeline.notification_problems(pipeline.RunSummary(errors=errors), cfg)
         self.assertEqual(problems({"a": "x"}), [])  # one board down is not worth a notification
         self.assertEqual(problems({"a": "x", "b": "y", "model": "z"}),
-                         ["Нет связи: не ответили все источники и модель"])
-        self.assertEqual(problems({"a": "x", "b": "y"}), ["Не ответил ни один источник вакансий"])
+                         ["No connection: neither the job boards nor the model answered"])
+        self.assertEqual(problems({"a": "x", "b": "y"}), ["No job board answered"])
         self.assertEqual(problems({"a": "x", "model": "z"}),
-                         ["Модель не ответила, проверка вакансий отложена до следующего запуска"])
+                         ["The model did not answer, the check is put off until the next run"])
         self.assertEqual(problems({"export": "x", "a": "y", "profile": "z"}),
-                         ["Не удалось прочитать резюме, проверка вакансий не выполнена",
-                          "Не удалось записать файл выгрузки"])
+                         ["Cannot read the CV, no posting was checked",
+                          "Cannot write the page"])
 
 
 class NotifyTest(unittest.TestCase):
@@ -680,26 +678,26 @@ class NotifyTest(unittest.TestCase):
         return shown, calls
 
     def test_problem_without_accepted_postings_is_notified(self):
-        shown, calls = self.call(0, problems=["Нет связи", "Не удалось записать файл выгрузки"])
+        shown, calls = self.call(0, problems=["No connection", "Cannot write the page"])
         self.assertTrue(shown)
         body = calls[0][0][2]
-        self.assertEqual(body, "Нет связи\nНе удалось записать файл выгрузки\nПодробности: /o/vacancies.html")
-        self.assertNotIn("Новых вакансий", body)
+        self.assertEqual(body, "No connection\nCannot write the page\nDetails: /o/vacancies.html")
+        self.assertNotIn("New postings", body)
 
     def test_accepted_and_problem_are_both_in_the_body(self):
-        body = self.call(2, problems=["Не удалось прочитать резюме"])[1][0][0][2]
-        self.assertEqual(body, "Новых вакансий: 2\nНе удалось прочитать резюме\nПодробности: /o/vacancies.html")
+        body = self.call(2, problems=["Cannot read the CV"])[1][0][0][2]
+        self.assertEqual(body, "New postings: 2\nCannot read the CV\nDetails: /o/vacancies.html")
 
     def test_nothing_to_say_attempts_nothing(self):
         self.assertEqual(self.call(0, problems=()), (False, []))
-        self.assertEqual(self.call(0, problems=["Модель"], enabled=False), (False, []))
+        self.assertEqual(self.call(0, problems=["Model"], enabled=False), (False, []))
 
     def test_shown_with_title_body_and_timeout(self):
         shown, calls = self.call(3)
         self.assertTrue(shown)
         argv, kw = calls[0]
         self.assertEqual(argv[0], "/usr/bin/notify-send")
-        self.assertEqual(argv[1:3], ["jobhunt", "Новых вакансий: 3\n/o/vacancies.html"])
+        self.assertEqual(argv[1:3], ["jobhunt", "New postings: 3\n/o/vacancies.html"])
         self.assertEqual((kw["check"], kw["timeout"]), (False, 10))
 
     def test_not_shown_without_accepted_tool_or_permission(self):

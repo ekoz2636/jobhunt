@@ -17,12 +17,11 @@ from jobhunt.assess import (
     run_claude,
 )
 from jobhunt.assess import _neutralise
-from jobhunt.config import load
 from jobhunt.model import Vacancy
 from jobhunt.store import StoredVacancy
+from tests.fakes import example_config
 
-ROOT = Path(__file__).resolve().parent.parent
-cfg = load(ROOT / "config.example.toml")
+cfg = example_config()
 
 
 def sv(id, **kw):

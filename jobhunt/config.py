@@ -2,18 +2,18 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from jobhunt.filters import MOVED_KEYS, Filters, SettingsError, read_filters
 
-@dataclass(frozen=True)
-class Config:
+
+@dataclass(frozen=True, kw_only=True)
+class Config(Filters):
+    """The filters of filters.toml and the technical settings of config.toml."""
     root: Path
     db_path: Path
     out_dir: Path
     llm_cwd: Path
     lock_path: Path
     cv_path: Path
-    max_age_days: int
-    salary_min_usd_month: int
-    employment: tuple[str, ...]
     sources: tuple[str, ...]
     llm_command: str
     llm_model: str
@@ -22,31 +22,29 @@ class Config:
     llm_max_batches: int
     llm_timeout_sec: int
     user_agent: str
-    allowed_countries: tuple[str, ...] = ()  # empty: the model is told any country
     telegram_channels: tuple[str, ...] = ()  # public channels read through t.me/s/<channel>
-    min_fit: int = 0  # a fit below it is a rejection, and such a posting is never on the page
-    europe_penalty: int = 0  # points of fit a role limited to Europe loses
-    drop_rules: tuple[str, ...] = ()  # names from shadow.RULES that drop postings before the model
-    candidate_notes: tuple[str, ...] = ()  # facts about the candidate the CV does not tell, for the prompt
     llm_parallel: int = 1  # batches the model reads at the same time
 
 
-def load(path: Path) -> Config:
+def load(path: Path, filters_path: Path | None = None) -> Config:
+    """Read config.toml and the filters; without filters_path they are filters.toml in the same directory."""
     path = Path(path)
     with path.open("rb") as f:
         data = tomllib.load(f)
+    moved = sorted(MOVED_KEYS & data.keys())
+    if moved:
+        raise SettingsError(f"{path}: these settings belong in filters.toml now: {', '.join(moved)}")
+    filters = read_filters(filters_path or path.with_name("filters.toml"))
     llm = data["llm"]
     root = path.resolve().parent
     return Config(
+        **filters,
         root=root,
         db_path=root / "var" / "jobhunt.sqlite3",
         out_dir=root / "out",
         llm_cwd=root / "var" / "llm",
         lock_path=root / "var" / "run.lock",
         cv_path=Path(data["cv_path"]),
-        max_age_days=int(data["max_age_days"]),
-        salary_min_usd_month=int(data["salary_min_usd_month"]),
-        employment=tuple(data["employment"]),
         sources=tuple(data["sources"]),
         llm_command=llm["command"],
         llm_model=llm["model"],
@@ -55,11 +53,6 @@ def load(path: Path) -> Config:
         llm_max_batches=int(llm["max_batches_per_run"]),
         llm_timeout_sec=int(llm["timeout_sec"]),
         user_agent=data["user_agent"],
-        allowed_countries=tuple(data.get("allowed_countries", ())),
         telegram_channels=tuple(data.get("telegram_channels", ())),
-        min_fit=int(data.get("min_fit", 0)),
-        europe_penalty=int(data.get("europe_penalty", 0)),
-        drop_rules=tuple(data.get("drop_rules", ())),
-        candidate_notes=tuple(data.get("candidate_notes", ())),
         llm_parallel=int(llm.get("parallel_batches", 1)),
     )

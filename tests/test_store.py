@@ -48,7 +48,7 @@ class StoreTest(unittest.TestCase):
 
     def test_dedupe_key_ignores_filtered_rows(self):
         s = self.make()
-        s.add(v(), "filtered", "нет PHP", NOW)
+        s.add(v(), "filtered", "wrong stack", NOW)
         self.assertFalse(s.has_dedupe_key("acme|senior php engineer", "2026-12-01"))
 
     def test_ready_orders_newest_posted_first(self):
@@ -60,25 +60,25 @@ class StoreTest(unittest.TestCase):
 
     def test_ready_roundtrips_vacancy_fields(self):
         s = self.make()
-        s.add(v(description="текст", posted_at="2026-12-14"), "ready", "", NOW)
-        s.add(v("2"), "filtered", "нет PHP", NOW)
+        s.add(v(description="text", posted_at="2026-12-14"), "ready", "", NOW)
+        s.add(v("2"), "filtered", "wrong stack", NOW)
         got = s.ready()
         self.assertEqual([g.vacancy.source_id for g in got], ["1"])
-        self.assertEqual(got[0].vacancy.description, "текст")
-        self.assertEqual(got[0].vacancy, v(description="текст", posted_at="2026-12-14"))
+        self.assertEqual(got[0].vacancy.description, "text")
+        self.assertEqual(got[0].vacancy, v(description="text", posted_at="2026-12-14"))
         self.assertEqual((got[0].status, got[0].facts, got[0].flags, got[0].decided_at, got[0].first_seen), ("ready", {}, [], "", NOW))
 
     def test_save_verdict_and_listing(self):
         s = self.make()
         a = s.add(v("1"), "ready", "", NOW)
         b = s.add(v("2"), "ready", "", NOW)
-        s.save_verdict(a, "accepted", "", {"fit": 80}, 80, ["зарплата не указана"], NOW)
-        s.save_verdict(b, "rejected", "РФ", {"russia": True}, 10, [], NOW)
+        s.save_verdict(a, "accepted", "", {"fit": 80}, 80, ["salary not stated"], NOW)
+        s.save_verdict(b, "rejected", "Russian employer", {"russia": True}, 10, [], NOW)
         self.assertEqual(s.ready(), [])
         acc = s.unexported("accepted")
-        self.assertEqual((acc[0].id, acc[0].fit, acc[0].flags, acc[0].facts), (a, 80, ["зарплата не указана"], {"fit": 80}))
+        self.assertEqual((acc[0].id, acc[0].fit, acc[0].flags, acc[0].facts), (a, 80, ["salary not stated"], {"fit": 80}))
         self.assertEqual(acc[0].decided_at, NOW)
-        self.assertEqual(s.unexported("rejected")[0].reason, "РФ")
+        self.assertEqual(s.unexported("rejected")[0].reason, "Russian employer")
 
     def test_mark_failed_gives_up_after_three_attempts(self):
         s = self.make()
@@ -214,12 +214,12 @@ class AtsProbeStoreTest(unittest.TestCase):
 
     def test_php_companies_skip_no_php_reasons(self):
         self.add("1", "Acme")
-        self.add("2", "Filtered Co", "filtered", "нет PHP")
-        self.add("3", "Rejected Co", "rejected", "нет PHP")
+        self.add("2", "Filtered Co", "filtered", "wrong stack")
+        self.add("3", "Rejected Co", "rejected", "wrong stack")
         self.add("4", "", "ready")
-        self.add("5", "Geo Co", "rejected", "география: Spain only")
+        self.add("5", "Geo Co", "rejected", "location: Spain only")
         self.add("6", "Acme")
-        self.assertEqual(sorted(self.s.php_companies()), ["Acme", "Geo Co"])
+        self.assertEqual(sorted(self.s.companies("php")), ["Acme", "Geo Co"])
 
     def test_queue_puts_php_first(self):
         for sid, title, posted in (("1", "Go dev", "2026-12-15"), ("2", "PHP dev", "2026-12-01"), ("3", "PHP dev", "2026-12-10")):
@@ -228,14 +228,14 @@ class AtsProbeStoreTest(unittest.TestCase):
 
     def test_php_companies_skip_other_stacks(self):
         for sid, company, title, reason in (("1", "TS Co", "Full-Stack TypeScript", ""), ("2", "Laravel Co", "Laravel dev", ""),
-                                            ("3", "Wrong Co", "PHP dev", "не тот стек")):
+                                            ("3", "Wrong Co", "PHP dev", "wrong stack")):
             self.s.add(Vacancy(source="s", source_id=sid, url="u", title=title, company=company), "rejected", reason, NOW)
-        self.assertEqual(self.s.php_companies(), ["Laravel Co"])
+        self.assertEqual(self.s.companies("php"), ["Laravel Co"])
 
     def test_php_companies_newest_first(self):
         self.add("1", "Old Co")
         self.add("2", "New Co")
-        self.assertEqual(self.s.php_companies(), ["New Co", "Old Co"])
+        self.assertEqual(self.s.companies("php"), ["New Co", "Old Co"])
 
     def test_probe_is_saved_and_replaced(self):
         self.s.save_ats_probe(AtsProbe("acme", "Acme", "breezy", "acme", "missing", "2026-11-01"))

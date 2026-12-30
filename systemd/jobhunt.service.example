@@ -1,5 +1,5 @@
 [Unit]
-Description=jobhunt: поиск удалённых вакансий (PHP, TypeScript fullstack, Go)
+Description=jobhunt: collect remote job postings and judge them
 ConditionACPower=true
 
 [Service]

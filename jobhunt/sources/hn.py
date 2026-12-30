@@ -1,11 +1,10 @@
 from collections.abc import Iterator
 
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import FetchContext, job_list, text, unique_fresh
+from jobhunt.sources._common import QUERIES, FetchContext, job_list, text, unique_fresh
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "hn"
-QUERIES = ("php", "laravel", "symfony", "typescript", "golang")
 THREADS_URL = "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=6"
 COMMENTS_URL = "https://hn.algolia.com/api/v1/search?tags=comment,story_{id}&query={q}&hitsPerPage=100"
 ITEM_URL = "https://news.ycombinator.com/item?id={id}"
@@ -46,6 +45,6 @@ def parse_comments(payload: object) -> list[Vacancy]:
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
     for thread in parse_threads(ctx.http.get_json(THREADS_URL)):
-        for q in QUERIES:
+        for q in ctx.queries(QUERIES):
             payload = ctx.http.get_json(COMMENTS_URL.format(id=thread, q=q))
             yield from unique_fresh(parse_comments(payload), ctx.cutoff, seen)

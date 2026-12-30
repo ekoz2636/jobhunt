@@ -2,14 +2,13 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import FetchContext, join, text, unique_fresh
+from jobhunt.sources._common import QUERIES, FetchContext, join, text, unique_fresh
 from jobhunt.textutil import html_to_text, iso_date
 
 WWR_NAME = "wwr"
 WWR_URL = "https://weworkremotely.com/remote-jobs.rss"
 JOBSPRESSO_NAME = "jobspresso"
 JOBSPRESSO_URL = "https://jobspresso.co/?feed=job_feed&search_keywords={q}"
-JOBSPRESSO_QUERIES = ("php", "laravel", "symfony", "typescript", "golang")
 
 
 def parse_rss(xml: str) -> list[dict[str, str]]:
@@ -83,4 +82,4 @@ def fetch_wwr(ctx: FetchContext) -> Iterator[Vacancy]:
 
 
 def fetch_jobspresso(ctx: FetchContext) -> Iterator[Vacancy]:
-    return _fetch_feeds(ctx, [JOBSPRESSO_URL.format(q=q) for q in JOBSPRESSO_QUERIES], _jobspresso)
+    return _fetch_feeds(ctx, [JOBSPRESSO_URL.format(q=q) for q in ctx.queries(QUERIES)], _jobspresso)

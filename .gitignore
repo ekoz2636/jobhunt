@@ -1,5 +1,6 @@
-# Личное: настройки, резюме, база, найденные вакансии, рабочие заметки
+# Personal: settings, CV, database, found jobs, working notes
 /config.toml
+/filters.toml
 /systemd/jobhunt.service
 /var/
 /out/

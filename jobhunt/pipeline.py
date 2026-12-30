@@ -63,11 +63,11 @@ def describe_error(exc: BaseException) -> str:
 # ------------------------------------------------------------ fetch and store
 
 def _classify(v: Vacancy, store: Store, cfg: Config, today: datetime.date, cutoff: str) -> tuple[str, str]:
-    reason = prefilter(v, today, cfg.max_age_days)
+    reason = prefilter(v, today, cfg)
     if reason:
         return "filtered", reason
     if store.has_dedupe_key(dedupe_key(v.company, v.title), cutoff):
-        return "duplicate", "та же вакансия уже проверялась"
+        return "duplicate", "the same posting was already checked"
     return "ready", ""
 
 
@@ -130,11 +130,11 @@ def _fetch_all(cfg: Config, store: Store, http: object, sources: dict, today: da
         if name in sources:
             names.append(name)
         else:
-            summary.errors[name] = "неизвестный источник"
+            summary.errors[name] = "unknown source"
 
     def context() -> FetchContext:
         return FetchContext(http, cutoff, store.is_known, telegram_channels=cfg.telegram_channels,
-                            today=today.isoformat(), store=store)
+                            today=today.isoformat(), store=store, stacks=cfg.stacks)
 
     known = store.known_ids()
     with ThreadPoolExecutor(max_workers=PARALLEL_SOURCES) as pool:
@@ -157,8 +157,7 @@ def _fit(value: object) -> int:
 
 def _judge(stored: StoredVacancy, facts: dict, cfg: Config, store: Store, stamp: str, summary: RunSummary) -> None:
     try:
-        verdict = rules.decide(facts, cfg.salary_min_usd_month, cfg.employment, _fit(facts.get("fit")),
-                               cfg.min_fit, cfg.europe_penalty)
+        verdict = rules.decide(facts, cfg, _fit(facts.get("fit")))
         status = "accepted" if verdict.accepted else "rejected"
         store.save_verdict(stored.id, status, verdict.reason, facts, verdict.fit, list(verdict.flags), stamp)
     except Exception as exc:
@@ -187,8 +186,8 @@ def _batches(queue: list[StoredVacancy], size: int, limit: int) -> list[list[Sto
     return batches[:limit] if limit > 0 else batches
 
 
-NO_BATCH_IDS = "ответ модели не содержит ни одной вакансии пачки"
-NOT_IN_ANSWER = "в ответе модели нет вакансии"
+NO_BATCH_IDS = "the model's answer has no posting of the batch"
+NOT_IN_ANSWER = "the posting is missing from the model's answer"
 
 
 def _batch_failure(batch: list[StoredVacancy], profile: str, cfg: Config, runner: Callable) -> tuple[dict, str]:
@@ -250,7 +249,7 @@ def _drop_by_rules(queue: list[StoredVacancy], cfg: Config, store: Store, stamp:
     names = [name for name in cfg.drop_rules if name in shadow.RULES]
     unknown = [name for name in cfg.drop_rules if name not in shadow.RULES]
     if unknown:
-        summary.errors["rules"] = "неизвестные имена в drop_rules: " + ", ".join(map(str, unknown))
+        summary.errors["rules"] = "unknown names in drop_rules: " + ", ".join(map(str, unknown))
     left = []
     for stored in queue:
         reason = shadow.dropped_by(stored.vacancy, names)
@@ -350,9 +349,9 @@ def run_locked(cfg: Config, **kw) -> RunSummary:
 
 # ------------------------------------------------------------ presentation
 
-_ERROR_LABELS = (("rules", "Правила"), ("profile", "Профиль"), ("model", "Модель"), ("export", "Выгрузка"))
-_FAILED_LABEL = "Сбой проверки"
-_PAGE_LABELS = (("rules", "Правила"), ("profile", "Профиль"), ("model", "Модель"), ("failed", _FAILED_LABEL))
+_ERROR_LABELS = (("rules", "Rules"), ("profile", "CV"), ("model", "Model"), ("export", "Export"))
+_FAILED_LABEL = "Check failed"
+_PAGE_LABELS = (("rules", "Rules"), ("profile", "CV"), ("model", "Model"), ("failed", _FAILED_LABEL))
 
 
 def problem_lines(summary: RunSummary, cfg: Config, store: Store) -> list[str]:
@@ -361,7 +360,7 @@ def problem_lines(summary: RunSummary, cfg: Config, store: Store) -> list[str]:
     lines += [clean(f"{label}: {summary.errors[key]}") for key, label in _PAGE_LABELS if key in summary.errors]
     stuck = store.count_status("error")
     if stuck > 0:
-        lines.append(clean(f"Не удалось проверить за три попытки: {stuck}"))
+        lines.append(clean(f"Not checked after three attempts: {stuck}"))
     return lines
 
 
@@ -371,15 +370,15 @@ def notification_problems(summary: RunSummary, cfg: Config) -> list[str]:
     model = "model" in summary.errors
     lines = []
     if all_boards and model:
-        lines.append("Нет связи: не ответили все источники и модель")
+        lines.append("No connection: neither the job boards nor the model answered")
     elif all_boards:
-        lines.append("Не ответил ни один источник вакансий")
+        lines.append("No job board answered")
     elif model:
-        lines.append("Модель не ответила, проверка вакансий отложена до следующего запуска")
+        lines.append("The model did not answer, the check is put off until the next run")
     if "profile" in summary.errors:
-        lines.append("Не удалось прочитать резюме, проверка вакансий не выполнена")
+        lines.append("Cannot read the CV, no posting was checked")
     if "export" in summary.errors:
-        lines.append("Не удалось записать файл выгрузки")
+        lines.append("Cannot write the page")
     return lines
 
 
@@ -387,23 +386,23 @@ def format_summary(s: RunSummary, cfg: Config) -> str:
     lines = []
     for name in cfg.sources:
         if name in s.errors:
-            lines.append(f"{clean(name)}: ошибка: {clean(s.errors[name])}")
+            lines.append(f"{clean(name)}: error: {clean(s.errors[name])}")
         else:
             lines.append(f"{clean(name)}: {s.fetched.get(name, 0)}")
     for key, label in _ERROR_LABELS:
         if key in s.errors:
-            lines.append(f"{label}: ошибка: {clean(s.errors[key])}")
+            lines.append(f"{label}: error: {clean(s.errors[key])}")
     if "failed" in s.errors:
         lines.append(f"{_FAILED_LABEL}: {clean(s.errors['failed'])}")
     if s.dropped:
-        lines.append(f"Отсеяно правилами до модели: {s.dropped}")
+        lines.append(f"Dropped by rules before the model: {s.dropped}")
     lines += [
-        f"Новых: {s.added}, отфильтровано локально: {s.filtered}, дубликатов: {s.duplicates}",
-        f"Проверено: {s.assessed} (принято {s.accepted}, отклонено {s.rejected}), с ошибкой: {s.failed}",
-        f"В очереди: {s.queued}",
+        f"New: {s.added}, filtered locally: {s.filtered}, duplicates: {s.duplicates}",
+        f"Checked: {s.assessed} (accepted {s.accepted}, rejected {s.rejected}), failed: {s.failed}",
+        f"Waiting: {s.queued}",
     ]
     if "export" not in s.errors:
-        lines.append(f"Файл: {cfg.out_dir / 'vacancies.html'} (новых вакансий: {s.exported})")
+        lines.append(f"File: {cfg.out_dir / 'vacancies.html'} (new postings: {s.exported})")
     return "\n".join(lines)
 
 
@@ -417,9 +416,9 @@ def notify(accepted: int, path: Path, enabled: bool = True, which: Callable = sh
         return False
     lines = []
     if accepted > 0:
-        lines.append(f"Новых вакансий: {accepted}")
+        lines.append(f"New postings: {accepted}")
     lines.extend(problems)
-    lines.append(f"Подробности: {path}" if problems else str(path))
+    lines.append(f"Details: {path}" if problems else str(path))
     try:
         run([tool, "jobhunt", "\n".join(lines)], check=False, timeout=10)
     except Exception:

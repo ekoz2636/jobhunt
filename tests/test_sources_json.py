@@ -3,7 +3,7 @@ import unittest
 from jobhunt.http import HttpError
 from jobhunt.sources import SOURCES, FetchContext
 from jobhunt.sources import himalayas, jobicy, remoteok, remotive, workingnomads
-from tests.fakes import FakeHttp
+from tests.fakes import ALL_PHRASES, ALL_QUERIES, FakeHttp
 
 HIMA_JOB = {
     "guid": "https://himalayas.app/companies/acme/jobs/senior-php",
@@ -118,19 +118,19 @@ class HimalayasTest(unittest.TestCase):
     def test_himalayas_stops_when_page_is_older_than_cutoff(self):
         old = 1700000000  # 2023
         responses = {}
-        for q in himalayas.QUERIES:
+        for q in ALL_PHRASES:
             responses[hima_url(q, 1)] = {"jobs": [hima_job(f"{q}1a"), hima_job(f"{q}1b")]}
             # first item is a fresh pinned one, the rest are older than the cutoff
             responses[hima_url(q, 2)] = {"jobs": [hima_job(f"{q}2a"), hima_job(f"{q}2b", old), hima_job(f"{q}2c", old)]}
         ctx, http = make_ctx(responses)
         got = list(himalayas.fetch(ctx))
-        self.assertTrue(all(hima_url(q, 3) not in http.calls for q in himalayas.QUERIES))
+        self.assertTrue(all(hima_url(q, 3) not in http.calls for q in ALL_PHRASES))
         self.assertIn(hima_url("php", 2), http.calls)
         self.assertEqual(len(got), len({v.source_id for v in got}))
 
     def test_himalayas_pinned_old_first_item_does_not_stop_paging(self):
         old = 1700000000
-        responses = {q: {"jobs": []} for q in himalayas.QUERIES[1:]}
+        responses = {q: {"jobs": []} for q in ALL_PHRASES[1:]}
         responses = {hima_url(q, 1): payload for q, payload in responses.items()}
         responses[hima_url("php", 1)] = {"jobs": [hima_job("pinned", old), hima_job("a"), hima_job("b")]}
         responses[hima_url("php", 2)] = {"jobs": []}
@@ -140,36 +140,36 @@ class HimalayasTest(unittest.TestCase):
 
     def test_himalayas_stops_on_empty_page(self):
         responses = {hima_url(q, 1): {"jobs": [hima_job(f"{q}1a"), hima_job(f"{q}1b")]}
-                     for q in himalayas.QUERIES}
-        responses.update({hima_url(q, 2): {"jobs": []} for q in himalayas.QUERIES})
+                     for q in ALL_PHRASES}
+        responses.update({hima_url(q, 2): {"jobs": []} for q in ALL_PHRASES})
         ctx, http = make_ctx(responses)
         list(himalayas.fetch(ctx))
-        self.assertEqual(len(http.calls), 2 * len(himalayas.QUERIES))
+        self.assertEqual(len(http.calls), 2 * len(ALL_PHRASES))
 
     def test_himalayas_stops_after_two_fully_known_pages(self):
         responses = {hima_url(q, n): {"jobs": [hima_job(f"{q}{n}a"), hima_job(f"{q}{n}b")]}
-                     for q in himalayas.QUERIES for n in (1, 2, 3)}
+                     for q in ALL_PHRASES for n in (1, 2, 3)}
         ctx, http = make_ctx(responses, is_known=lambda source, source_id: True)
         list(himalayas.fetch(ctx))
-        expected = [hima_url(q, n) for q in himalayas.QUERIES for n in (1, 2)]
+        expected = [hima_url(q, n) for q in ALL_PHRASES for n in (1, 2)]
         self.assertEqual(http.calls, expected)
 
     def test_himalayas_reads_on_while_pages_are_fresh_and_unknown(self):
         responses = {}
-        for q in himalayas.QUERIES:
+        for q in ALL_PHRASES:
             for n in (1, 2, 3):
                 responses[hima_url(q, n)] = {"jobs": [hima_job(f"{q}{n}a"), hima_job(f"{q}{n}b"), hima_job(f"{q}{n}c")]}
             responses[hima_url(q, 4)] = {"jobs": []}
         ctx, http = make_ctx(responses)
         got = list(himalayas.fetch(ctx))
-        self.assertEqual(http.calls, [hima_url(q, n) for q in himalayas.QUERIES for n in (1, 2, 3, 4)])
-        self.assertEqual(len(got), 9 * len(himalayas.QUERIES))
+        self.assertEqual(http.calls, [hima_url(q, n) for q in ALL_PHRASES for n in (1, 2, 3, 4)])
+        self.assertEqual(len(got), 9 * len(ALL_PHRASES))
 
     def test_himalayas_known_count_is_reset_by_a_page_that_is_not_fully_known(self):
         known = {"https://himalayas.app/jobs/p1b", "https://himalayas.app/jobs/p3b"}
         responses = {hima_url("php", n): {"jobs": [hima_job(f"p{n}a"), hima_job(f"p{n}b")]} for n in (1, 2, 3, 4)}
         responses[hima_url("php", 5)] = {"jobs": []}
-        responses.update({hima_url(q, 1): {"jobs": []} for q in himalayas.QUERIES[1:]})
+        responses.update({hima_url(q, 1): {"jobs": []} for q in ALL_PHRASES[1:]})
         ctx, http = make_ctx(responses, is_known=lambda source, source_id: source_id in known)
         list(himalayas.fetch(ctx))
         # page 1 known, page 2 not (resets), page 3 known, page 4 not: never two in a row
@@ -178,8 +178,8 @@ class HimalayasTest(unittest.TestCase):
     def test_himalayas_known_is_decided_before_the_page_is_yielded(self):
         stored = set()
         responses = {hima_url(q, n): {"jobs": [hima_job(f"{q}{n}a"), hima_job(f"{q}{n}b")]}
-                     for q in himalayas.QUERIES for n in (1, 2, 3)}
-        responses.update({hima_url(q, 4): {"jobs": []} for q in himalayas.QUERIES})
+                     for q in ALL_PHRASES for n in (1, 2, 3)}
+        responses.update({hima_url(q, 4): {"jobs": []} for q in ALL_PHRASES})
         ctx, http = make_ctx(responses, is_known=lambda source, source_id: source_id in stored)
         for v in himalayas.fetch(ctx):  # stored as soon as yielded, like the pipeline does
             stored.add(v.source_id)
@@ -187,7 +187,7 @@ class HimalayasTest(unittest.TestCase):
 
     def test_himalayas_stops_at_page_30(self):
         responses = {hima_url(q, n): {"jobs": [hima_job(f"{q}{n}a"), hima_job(f"{q}{n}b")]}
-                     for q in himalayas.QUERIES for n in range(1, 40)}
+                     for q in ALL_PHRASES for n in range(1, 40)}
         ctx, http = make_ctx(responses)
         list(himalayas.fetch(ctx))
         self.assertIn(hima_url("php", 30), http.calls)
@@ -195,18 +195,18 @@ class HimalayasTest(unittest.TestCase):
 
     def test_himalayas_unexpected_payload_is_an_error(self):
         for payload in ([], "oops", {"nojobs": 1}, {"jobs": "x"}, None):
-            ctx, _ = make_ctx({hima_url(q, 1): payload for q in himalayas.QUERIES})
+            ctx, _ = make_ctx({hima_url(q, 1): payload for q in ALL_PHRASES})
             with self.subTest(payload=payload), self.assertRaisesRegex(ValueError, "unexpected response shape"):
                 list(himalayas.fetch(ctx))
 
     def test_himalayas_right_shape_without_jobs_is_empty(self):
-        ctx, _ = make_ctx({hima_url(q, 1): {"jobs": []} for q in himalayas.QUERIES})
+        ctx, _ = make_ctx({hima_url(q, 1): {"jobs": []} for q in ALL_PHRASES})
         self.assertEqual(list(himalayas.fetch(ctx)), [])
 
     def test_himalayas_yields_each_source_id_once_across_queries(self):
         same = {"jobs": [hima_job("x"), hima_job("y")]}
-        responses = {hima_url(q, 1): same for q in himalayas.QUERIES}
-        responses.update({hima_url(q, 2): {"jobs": []} for q in himalayas.QUERIES})
+        responses = {hima_url(q, 1): same for q in ALL_PHRASES}
+        responses.update({hima_url(q, 2): {"jobs": []} for q in ALL_PHRASES})
         ctx, _ = make_ctx(responses)
         ids = [v.source_id for v in himalayas.fetch(ctx)]
         self.assertEqual(sorted(ids), sorted(set(ids)))
@@ -242,7 +242,7 @@ class JobicyTest(unittest.TestCase):
         self.assertEqual(jobicy.parse({"jobs": [job]})[0].salary, "35-50 yearly")
 
     def test_jobicy_unexpected_payload_is_an_error(self):
-        urls = [f"https://jobicy.com/api/v2/remote-jobs?count=50&tag={t}" for t in jobicy.TAGS]
+        urls = [f"https://jobicy.com/api/v2/remote-jobs?count=50&tag={t}" for t in ALL_QUERIES]
         ctx, _ = make_ctx({u: ["bad"] for u in urls})
         with self.assertRaisesRegex(ValueError, "unexpected response shape"):
             list(jobicy.fetch(ctx))
@@ -271,7 +271,7 @@ class JobicyTest(unittest.TestCase):
                 self.assertEqual((v.title, v.company, v.location), ("T & U", "A & B", "L & M"))
 
     def test_jobicy_fetch_dedupes_across_tags_and_skips_items_that_are_not_objects(self):
-        urls = {t: f"https://jobicy.com/api/v2/remote-jobs?count=50&tag={t}" for t in jobicy.TAGS}
+        urls = {t: f"https://jobicy.com/api/v2/remote-jobs?count=50&tag={t}" for t in ALL_QUERIES}
         ctx, http = make_ctx({**{u: {"jobs": ["bad"]} for u in urls.values()}, urls["php"]: {"jobs": [JOBICY_JOB]},
                               urls["laravel"]: {"jobs": [JOBICY_JOB]}})
         got = list(jobicy.fetch(ctx))
@@ -323,7 +323,7 @@ class RemoteOkTest(unittest.TestCase):
         self.assertEqual([v.source_id for v in got], ["1138848"])
 
     def test_remoteok_fetch_dedupes_across_tags(self):
-        urls = [f"https://remoteok.com/api?tag={t}" for t in remoteok.TAGS]
+        urls = [f"https://remoteok.com/api?tag={t}" for t in ALL_QUERIES]
         ctx, http = make_ctx({u: [{"legal": "x"}, REMOTEOK_JOB] for u in urls})
         self.assertEqual([v.source_id for v in remoteok.fetch(ctx)], ["1138848"])
         self.assertEqual(http.calls, urls)
@@ -332,7 +332,7 @@ class RemoteOkTest(unittest.TestCase):
         v = remoteok.parse([{"id": 5, "url": "u", "position": "P", "tags": None, "company": None,
                              "description": None, "date": None, "apply_url": None}])[0]
         self.assertEqual((v.tags, v.company, v.description, v.posted_at, v.apply_url), ("",) * 5)
-        urls = [f"https://remoteok.com/api?tag={t}" for t in remoteok.TAGS]
+        urls = [f"https://remoteok.com/api?tag={t}" for t in ALL_QUERIES]
         ctx, _ = make_ctx({u: [] for u in urls})
         self.assertEqual(list(remoteok.fetch(ctx)), [])
         ctx, _ = make_ctx({u: {"jobs": []} for u in urls})

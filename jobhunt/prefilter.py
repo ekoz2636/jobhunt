@@ -2,6 +2,7 @@ import datetime
 import re
 import unicodedata
 
+from jobhunt.filters import Filters
 from jobhunt.model import Vacancy
 
 # "PHP" is also the Philippine peso code: cut such amounts out before searching.
@@ -20,7 +21,7 @@ _FRAMEWORKS = re.compile(
 # A stray kanji or Greek letter in an English text stays far below the share: postings fall on 0-1% or 50-95%.
 _READABLE_SCRIPTS = frozenset({"LATIN", "CYRILLIC", "GEORGIAN"})
 FOREIGN_SCRIPT_SHARE = 0.3
-NO_STACK = "не тот стек"  # neither PHP, nor full-stack TypeScript, nor Go
+NO_STACK = "wrong stack"  # neither PHP, nor full-stack TypeScript, nor Go
 _JUNIOR = re.compile(r"\b(?:junior|intern|internship|trainee|entry[- ]level)\b", re.IGNORECASE)
 
 # A posting in Latin script that is not English: the common words of other languages outnumber the English ones.
@@ -87,13 +88,16 @@ def mentions_fullstack_ts(title: str, description: str) -> bool:
                 or (_TYPESCRIPT.search(title) and _FULLSTACK.search(text)))
 
 
-def mentions_go(title: str, description: str) -> bool:
-    """Go in the title, or a developer role with Go in the text next to a sign that it may be learned on the job."""
+def mentions_go(title: str, description: str, need_hint: bool = True) -> bool:
+    """Go in the title, or a developer role with Go in the text next to a sign that it may be learned on the job.
+
+    Without need_hint Go in the text of a developer role is enough.
+    """
     if _GOLANG.search(title) or _GO_TITLE.search(title):
         return True
     if not _BACKEND_TITLE.search(title) or _OTHER_TITLE.search(title):
         return False
-    return any(_LEARN.search(description[max(0, m.start() - LEARN_DISTANCE):m.end() + LEARN_DISTANCE])
+    return any(not need_hint or _LEARN.search(description[max(0, m.start() - LEARN_DISTANCE):m.end() + LEARN_DISTANCE])
                for pattern in (_GOLANG, _GO_TEXT) for m in pattern.finditer(description))
 
 
@@ -101,12 +105,12 @@ def _script(char: str) -> str:
     return unicodedata.name(char, "").split(" ", 1)[0]
 
 
-def foreign_script_share(text: str) -> float:
-    """The share of letters outside Latin, Cyrillic and Georgian script; 0 when there are no letters."""
+def foreign_script_share(text: str, readable: frozenset[str] = _READABLE_SCRIPTS) -> float:
+    """The share of letters outside the readable scripts; 0 when there are no letters."""
     letters = [c for c in text if c.isalpha()]
     if not letters:
         return 0.0
-    foreign = sum(1 for c in letters if _script(c) not in _READABLE_SCRIPTS)
+    foreign = sum(1 for c in letters if _script(c) not in readable)
     return foreign / len(letters)
 
 
@@ -140,26 +144,42 @@ def cms_without_framework(title: str, description: str) -> bool:
     return _CMS.search(title) is not None and not _FRAMEWORKS.search(title + "\n" + description)
 
 
-def prefilter(v: Vacancy, today: datetime.date, max_age_days: int) -> str:
+def _names_a_stack(v: Vacancy, filters: Filters) -> bool:
+    """One of the stacks that are switched on is in the title or the text. Tags do not count."""
+    if "php" in filters.stacks and (mentions_php(v.title) or mentions_php(v.description)):
+        return True
+    if "typescript_fullstack" in filters.stacks and mentions_fullstack_ts(v.title, v.description):
+        return True
+    return "go" in filters.stacks and mentions_go(v.title, v.description,
+                                                  need_hint="required" not in filters.go_experience)
+
+
+def _other_language(text: str, languages: tuple[str, ...]) -> bool:
+    """A language that is certainly not one of the wanted ones; the model judges what is left."""
+    russian = "russian" in languages
+    readable = _READABLE_SCRIPTS if russian else _READABLE_SCRIPTS - {"CYRILLIC"}
+    return (foreign_script_share(text, readable) >= FOREIGN_SCRIPT_SHARE or other_latin_language(text)
+            or (russian and non_russian_cyrillic(text)))
+
+
+def prefilter(v: Vacancy, today: datetime.date, filters: Filters) -> str:
     """Return "" if the vacancy passes, otherwise the rejection reason."""
-    # Tags do not count.
-    if not (mentions_php(v.title) or mentions_php(v.description) or mentions_fullstack_ts(v.title, v.description)
-            or mentions_go(v.title, v.description)):
+    if not _names_a_stack(v, filters):
         return NO_STACK
     if v.posted_at:
         try:
             posted = datetime.date.fromisoformat(v.posted_at)
         except ValueError:
             posted = None
-        if posted is not None and (today - posted).days > max_age_days:
-            return f"старше {max_age_days} дней"
+        if posted is not None and (today - posted).days > filters.max_age_days:
+            return f"older than {filters.max_age_days} days"
     text = v.title + "\n" + v.description
-    if foreign_script_share(text) >= FOREIGN_SCRIPT_SHARE or other_latin_language(text) or non_russian_cyrillic(text):
-        return "язык вакансии"
-    if ukraine_in_location(v.location):
-        return "Украина"
-    if _JUNIOR.search(v.title):
+    if _other_language(text, filters.languages):
+        return "posting language"
+    if "ukraine" in filters.reject and ukraine_in_location(v.location):
+        return "Ukraine"
+    if "junior" in filters.reject and _JUNIOR.search(v.title):
         return "junior"
-    if cms_without_framework(v.title, v.description):
-        return "CMS, не фреймворк"
+    if "cms_roles" in filters.reject and cms_without_framework(v.title, v.description):
+        return "CMS, no framework"
     return ""

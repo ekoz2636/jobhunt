@@ -1,4 +1,20 @@
+from dataclasses import replace
+from pathlib import Path
+
+from jobhunt.config import Config, load
+from jobhunt.filters import REJECT
 from jobhunt.http import HttpError
+from jobhunt.sources._common import PHRASE_QUERIES, QUERIES
+
+ROOT = Path(__file__).resolve().parent.parent
+ALL_QUERIES = tuple(q for queries in QUERIES.values() for q in queries)
+ALL_PHRASES = tuple(q for queries in PHRASE_QUERIES.values() for q in queries)
+
+
+def example_config(**changes) -> Config:
+    """The settings of the example files with every reject switch on."""
+    cfg = load(ROOT / "config.example.toml", ROOT / "filters.example.toml")
+    return replace(cfg, **{"reject": REJECT, **changes})
 
 
 class FakeHttp:

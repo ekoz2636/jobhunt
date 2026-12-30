@@ -32,12 +32,12 @@ def load_profile(cv_path: Path) -> str:
             data = z.read("word/document.xml")
         paragraphs = _paragraphs(ET.fromstring(data))
     except FileNotFoundError:
-        raise ProfileError(f"Файл резюме не найден: {cv_path}") from None
+        raise ProfileError(f"CV file not found: {cv_path}") from None
     except KeyError:
-        raise ProfileError(f"В файле резюме нет word/document.xml: {cv_path}") from None
+        raise ProfileError(f"The CV file has no word/document.xml: {cv_path}") from None
     except (zipfile.BadZipFile, ET.ParseError, OSError) as e:
-        raise ProfileError(f"Не удалось прочитать резюме (.docx): {cv_path}: {e}") from None
+        raise ProfileError(f"Cannot read the CV (.docx): {cv_path}: {e}") from None
     if not paragraphs:
-        raise ProfileError(f"В файле резюме нет текста: {cv_path}")
+        raise ProfileError(f"The CV file has no text: {cv_path}")
     kept = [p for p in paragraphs[1:] if "@" not in p and "linkedin.com" not in p.lower()]
     return "\n".join(kept)

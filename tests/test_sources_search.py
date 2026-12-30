@@ -1,6 +1,7 @@
 import unittest
 
 from jobhunt.sources import REMOTE_ONLY, SOURCES, getonbrd, workable
+from tests.fakes import ALL_PHRASES
 from tests.test_sources_json import make_ctx
 
 WORKABLE_JOB = {
@@ -60,7 +61,7 @@ class WorkableTest(unittest.TestCase):
 
     def test_workable_stops_after_max_pages_even_if_tokens_keep_coming(self):
         responses = {}
-        for q in workable.QUERIES:
+        for q in ALL_PHRASES:
             base = workable.URL.format(q=q)
             responses[base] = {"jobs": [], "nextPageToken": "t1"}
             for n in range(1, 10):
@@ -72,7 +73,7 @@ class WorkableTest(unittest.TestCase):
 
     def test_workable_token_is_quoted(self):
         base = workable.URL.format(q="php")
-        responses = {workable.URL.format(q=q): {"jobs": []} for q in workable.QUERIES}
+        responses = {workable.URL.format(q=q): {"jobs": []} for q in ALL_PHRASES}
         responses[base] = {"jobs": [], "nextPageToken": "a+b/c="}
         responses[f"{base}&pageToken=a%2Bb%2Fc%3D"] = {"jobs": []}
         ctx, http = make_ctx(responses)
@@ -81,7 +82,7 @@ class WorkableTest(unittest.TestCase):
 
     def test_workable_old_postings_are_dropped(self):
         old = {**WORKABLE_JOB, "id": "old", "created": "2023-09-28T10:00:00Z"}
-        responses = {workable.URL.format(q=q): {"jobs": []} for q in workable.QUERIES}
+        responses = {workable.URL.format(q=q): {"jobs": []} for q in ALL_PHRASES}
         responses[workable.URL.format(q="php")] = {"jobs": [old, WORKABLE_JOB]}
         ctx, _ = make_ctx(responses)
         self.assertEqual([v.source_id for v in workable.fetch(ctx)], [WORKABLE_JOB["id"]])

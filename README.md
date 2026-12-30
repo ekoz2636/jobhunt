@@ -1,98 +1,110 @@
 # jobhunt
 
-Собирает удалённые вакансии (PHP, fullstack на TypeScript, Go без требования коммерческого опыта) из открытых источников, отдаёт их на оценку модели и складывает подходящие в один файл. Откликаться потом приходится руками.
+Collects remote developer jobs (PHP, full-stack TypeScript, Go) from more than twenty open sources, has Claude judge each posting against your CV and your filters, and puts the suitable ones on one HTML page. Applying is up to you.
 
-## Что получается
+## Setup
 
-Выгрузка лежит в `~/jobhunt/out/vacancies.html`. Страница показывает последнюю порцию новых вакансий: принятые, которые ещё ни разу не выгружались, и отсеянные после проверки с момента прошлой порции (они свёрнуты внизу). Принятые идут по оценке модели; ниже порога `min_fit` вакансия на страницу не попадает. Ссылки на форму отклика на странице нет: открывается сама вакансия. Вакансия показывается один раз. Порция остаётся на странице, пока её не заменит более новая; если новых принятых нет, страница пересобирается с той же порцией. Каждая порция сохраняется в `out/archive/` файлом `vacancies-<дата>-<время>.html`, архив сам не чистится.
-
-## Какие стеки ищутся
-
-- **PHP** с фреймворком. Проверяется первым: если в вакансии есть и PHP, и что-то из списка ниже, она идёт как PHP.
-- **Fullstack на TypeScript**: роль закрывает и фронтенд, и бэкенд, а бэкенд на Node.js (NestJS, Express, Next.js и т.п.). Чистый фронтенд, чистый бэкенд на Node.js и fullstack с бэкендом на Java, C#, Python и т.п. не подходят. В пометках стоит «TypeScript fullstack».
-- **Go**, куда можно попасть без коммерческого опыта. В пометках видно, почему вакансия прошла: «Go: можно без опыта» (готовы учить, принимают опыт в другом языке), «Go: хватит базового уровня» или «Go: требования к опыту неясны» (Go в стеке есть, про опыт ничего не сказано). Если коммерческий опыт нужен, вакансия отклоняется с причиной «Go: нужен коммерческий опыт».
-
-Остальные критерии (удалёнка, география, зарплата, не российский работодатель, не junior) для всех стеков одинаковы.
-
-## Как решается, что подходит
-
-Три проверки подряд. Локальный фильтр отбрасывает вакансии «не тот стек» (теги не считаются): нет ни PHP, ни fullstack вместе с TypeScript или Node.js (хотя бы одно из двух в заголовке), ни Go. Go засчитывается, если он в заголовке, либо если в заголовке роль разработчика, а в тексте рядом с Go есть намёк, что его можно выучить. Ещё он отбрасывает вакансии не на английском и не на русском: написанные не латиницей и не кириллицей (японские, китайские и т.п.), латиницей на другом языке (португальские, немецкие, испанские и т.п.: общеупотребительных слов этого языка больше, чем английских) и кириллицей на украинском; вакансии, где в короткой подписи локации названа Украина или украинский город; вакансии, где в заголовке CMS или платформа магазина (WordPress, Drupal, Битрикс, Magento, Shopify и т.п.), а PHP-фреймворк не назван нигде. Отсеянные локально на страницу не попадают.
-
-Остальные читает модель и выдаёт структурные факты: зарплата, тип занятости, можно ли нанять. География такая: работаю удалённо откуда угодно, нанять можно как резидента стран из `allowed_countries`. Модель отклоняет вакансию, если найм ограничен странами или регионами без них («Spain only», «US and Canada», «EU residents»); Грузия не входит ни в ЕС, ни в ЕЭЗ. Ограничение «только Европа» не отклоняет, но отнимает у оценки `europe_penalty` очков и пишется в пометках. Требование работать в определённом часовом поясе ограничением не считается. Страна или список стран в подписи площадки (у Himalayas, например) — только подсказка: её часто заполняют страной офиса, поэтому текст вакансии важнее. Если текст разрешает работу откуда угодно, вакансия проходит; если текст о месте молчит, она проходит с пометкой «география неясна». Ограничение, написанное словами прямо в подписи («USA Only»), остаётся ограничением. Отсеиваются: вакансия не на английском и не на русском; российский работодатель; всё, что связано с Украиной (нужен украинский, украинская компания, офис или команда в Украине); работа на CMS или платформе магазина без PHP-фреймворка. Оценку соответствия резюме (0–100) ставит модель; вакансия с оценкой ниже `min_fit` (после штрафа за Европу) отклоняется и видна только в свёрнутом списке отсеянных. Решение принимают правила в коде, а не модель. Критерии (порог зарплаты, типы занятости, страны, порог оценки, штраф за Европу) лежат в `config.toml`, цифр здесь нет, чтобы не разъезжались.
-
-## Правила на проверке
-
-Три правила могли бы отсеивать вакансии до модели и экономить токены: `other_backend` (fullstack, где назван другой язык бэкенда и нет ни одного признака Node.js), `go_required` (Go с требованием опыта и без намёка, что его можно выучить), `office_label` (в заголовке или подписи локации офис либо гибрид, а удалёнки нет). Сейчас они ничего не отсеивают: решает модель, а отчёт сравнивает правила с её решениями.
+You need Linux, Python 3.11 or newer and a signed-in [Claude Code](https://claude.com/claude-code) (the `claude` command): it judges the postings. There are no other packages to install. The commands below assume that the project is in `~/jobhunt`.
 
 ```
-python3 -m jobhunt rules
-```
-
-Включать правило стоит, когда отчёт пишет «можно включать»: после введения правил принято не меньше 100 вакансий и правило не потеряло ни одной. Включается оно именем в `drop_rules` в `config.toml`. Отсеянное включённым правилом видно на странице в свёрнутом списке с причиной «правило …», но модель его уже не проверяет, поэтому новых данных об этом правиле не будет.
-
-## Сайты найма компаний
-
-Источник `ats` берёт компании из уже найденных вакансий с PHP и ищет их собственные страницы найма на Breezy, Greenhouse, Lever, Ashby и Recruitee: название компании превращается в адрес (`CaptainBook` → `captainbook.breezy.hr`). За запуск проверяется не больше 40 новых компаний. Компания, которая нигде не нашлась, проверяется снова через 30 дней; найденные страницы опрашиваются каждый запуск. Адрес, который три запуска подряд не дал внятного ответа (не открылся, отдал не список), тоже считается ненайденным. Ошибкой источника считаются только сбои уже найденных страниц и страниц вакансий, а не сбои при поиске новых компаний. В столбце «Источник» у таких вакансий стоит имя сайта (`breezy`, `greenhouse` и т.д.). Название компании берётся то, что уже есть в базе, поэтому вакансия, которую раньше привела площадка, второй раз не появится.
-
-## Первая настройка
-
-Нужны Python 3.11 или новее и вход в Claude Code (команда `claude`): вакансии оценивает модель. Внешних пакетов нет. Команды ниже считают, что проект лежит в `~/jobhunt`.
-
-```
+git clone https://github.com/ekoz2636/jobhunt ~/jobhunt
 cd ~/jobhunt
 cp config.example.toml config.toml
+cp filters.example.toml filters.toml
 ```
 
-В `config.toml` впишите путь к резюме (`cv_path`, файл .docx), порог зарплаты и страны. Этот файл, база `var/` и выгрузка `out/` в git не попадают.
+- `config.toml`: put the path to your CV (a .docx file) into `cv_path`. The rest is technical: job boards, model, batch sizes.
+- `filters.toml`: what counts as a suitable job. No code needs to change.
 
-## Запуск вручную
+Git ignores both files, the database (`var/`) and the results (`out/`), so your data stays on your computer. The model gets the text of the postings, your criteria and your CV without its first paragraph (the name) and without lines that hold an email or a LinkedIn address. Check the CV for other personal details, such as a phone number.
+
+## Filters
+
+Everything below is in `filters.toml`; `filters.example.toml` explains each setting in a comment.
+
+| Setting | What it does |
+|---|---|
+| `[stacks]` | Which roles to look for: `php`, `typescript_fullstack`, `go`. A stack that is off is neither searched for nor accepted |
+| `go_experience` in `[stacks]` | What a Go role may ask for: `learn`, `basic`, `unclear`, `required`. Add `required` if you have commercial Go experience |
+| `languages` in `[postings]` | Languages of the postings: `english`, `russian` or both |
+| `remote_only` in `[postings]` | `false` lets hybrid and office jobs pass, with a note. Most boards are still asked for remote jobs only |
+| `[reject]` | Switches for junior roles, CMS and shop platforms, Russian employers, and anything tied to Ukraine |
+| `salary_min_usd_month`, `employment` | The lowest salary and the kinds of employment |
+| `allowed_countries` | Countries you can be hired in as a resident; an empty list means any |
+| `min_fit`, `europe_penalty` | The lowest score of a suitable job, and the points a job open to Europe only loses |
+| `max_age_days` | Older postings are not read |
+| `candidate_notes` | Facts about you that the CV does not tell |
+| `summary_language` | The language of the summaries on the page |
+| `drop_rules` | Extra rules that work before the model, see [Rules on trial](#rules-on-trial) |
+
+A misspelled name or value stops the run with a message that names it. New filters apply to postings that have not been judged yet; earlier verdicts stay.
+
+Other stacks (Python, Java and so on) are not supported by the settings: the search words and the prompt are tuned for these three.
+
+## Running
 
 ```
 cd ~/jobhunt
 python3 -m jobhunt run
 ```
 
-Печатает сводку по источникам и итог. Ключи: `--no-notify` без уведомления на рабочем столе, `--max-batches N` ограничить число пачек за этот запуск, `--config путь` другой файл настроек.
+This prints a summary by source and the totals. Options: `--no-notify` for no desktop notification, `--max-batches N` to limit the requests to the model in this run, `--config PATH` and `--filters PATH` for other settings files.
 
-Пересобрать `vacancies.html` из базы, ничего не скачивая (новая порция создаётся, только если есть ещё не выгруженные принятые вакансии):
+Rebuild the page from the database without downloading anything:
 
 ```
 python3 -m jobhunt export
 ```
 
-Ручной запуск не смотрит ни на батарею, ни на лимитное подключение.
+## The page
 
-## Что важно знать о запуске
+The result is `out/vacancies.html`. It shows the latest batch: accepted postings that were never shown before, best score first, and below them a folded list of what was rejected since the previous batch, with reasons. Each posting is shown once. A batch stays on the page until a newer one replaces it, and every batch is also kept in `out/archive/`.
 
-- Первыми оцениваются вакансии с PHP, внутри каждой группы от новых к старым, не больше `max_batches_per_run` пачек за раз. Остальные ждут в очереди до следующего запуска; число видно в строке «В очереди».
-- После подключения новых источников первые дни очередь будет больше обычного: площадки отдают сразу всё за последние 30 дней, а сайты найма компаний добавляются по 40 компаний за запуск.
-- Источники скачиваются одновременно, до восьми сразу, но к одному сайту идёт не больше запроса в секунду. Записываются они в порядке списка `sources`: если вакансия есть на двух площадках, проверяется та, чья площадка стоит раньше. Источник `ats` идёт последним, потому что берёт компании из уже записанных вакансий.
-- Модель читает до `parallel_batches` пачек одновременно, по 20 000 знаков каждой вакансии: длиннее почти не бывает.
-- Если модель перестала отвечать, запуск прекращает обращаться к ней, а вакансии остаются в очереди. Одна пачка, которая не прошла, пока модель в целом работает, проверяется заново в следующих запусках, но не больше трёх раз.
-- Проблемы последнего запуска (источник, который не ответил, модель, файл с резюме) показаны вверху страницы, а про модель, резюме и выгрузку ещё и в уведомлении на рабочем столе.
-- Источник, который не отвечает, не останавливает запуск, в сводке он помечен ошибкой.
-- Два запуска одновременно не пойдут: второй сразу напишет, что уже выполняется другой.
-- С LaraJobs берутся только строки с пометкой Remote или Hybrid / Remote; офисные (On-site, Hybrid) пропускаются сразу, без запроса страницы.
+## How a posting is judged
 
-## Таймер
+1. **Local filter** (`jobhunt/prefilter.py`). Drops postings that name none of your stacks (tags do not count), are too old, are in another language, or hit a `[reject]` switch by the title or the location. Most postings end here, at no cost.
+2. **Model** (`jobhunt/assess.py`). Reads the rest and returns facts: stack, salary, employment, remote or not, where one may be hired from, and a score against the CV.
+3. **Rules** (`jobhunt/rules.py`). Code, not the model, makes the decision from those facts and your filters.
 
-Работает пользовательский таймер systemd: каждый день в 10:00 по системному времени. Пропущенный запуск (ноутбук был выключен или спал) не навёрстывается: следующий будет по расписанию. По таймеру запуск пропускается на батарее и на подключении, помеченном в NetworkManager как «лимитное». Ручной запуск этих условий не проверяет.
+Details worth knowing:
 
-Быстрый запуск из терминала: функция `jobhunt() { (cd ~/jobhunt && python3 -m jobhunt "${@:-run}"); }` в `~/.bashrc`; `jobhunt export` пересобирает страницу из базы.
+- If a posting names PHP and another stack, it counts as PHP.
+- TypeScript full-stack means both the frontend and a Node.js backend. Frontend-only and backend-only roles do not count, nor does a backend in another language.
+- A country in a board's location label is only a hint, because it is often the country of the office. The text of the posting decides. If the text says nothing about location, the posting passes with the note "location unclear".
+- A restriction to a time zone is not a restriction on where you live.
+- A posting without a salary passes with a note.
 
-Журнал:
+## Sources
+
+`himalayas`, `hn`, `larajobs`, `jobicy`, `workingnomads`, `wwr`, `jobspresso`, `remoteok`, `remotive`, `workable`, `remotefirstjobs`, `getonbrd`, `jobgether`, `telegram`, `djinni`, `habr`, `getmatch`, `landingjobs`, `arbeitnow`, `wpjobs`, `hnjobs`, `ats`. Remove a name from `sources` in `config.toml` to skip it.
+
+- `telegram` reads the public channels listed in `telegram_channels` through `t.me/s/<channel>`.
+- `ats` takes companies from the postings found so far and looks for their own hiring pages on Breezy, Greenhouse, Lever, Ashby and Recruitee. It uses companies of the first stack that is on, in the order PHP, TypeScript, Go. It tries up to 40 new companies per run; a company that was not found is tried again after 30 days.
+- `larajobs` skips postings labelled On-site or Hybrid.
+
+## Good to know
+
+- PHP postings are judged first, then the newest. What does not fit into `max_batches_per_run` waits for the next run. The first days have a long queue, since the boards return a whole month at once.
+- Up to eight sources are downloaded at the same time, with at most one request per second to each site.
+- A source that does not answer does not stop the run; it is marked in the summary and at the top of the page.
+- If the model stops answering, the postings stay in the queue. A batch that fails while the model works is tried in up to three runs.
+- Two runs never overlap: the second one says so and exits.
+
+## Rules on trial
+
+Three rules could drop postings before the model and save tokens: `other_backend` (full-stack with another backend language and no sign of Node.js), `go_required` (Go with firm experience required) and `office_label` (hybrid or on-site in the title or the location label). They are off by default. This report compares them with the model's verdicts:
 
 ```
-journalctl --user -u jobhunt.service
+python3 -m jobhunt rules
 ```
 
-Выключить:
+Once it says "may be enabled", add the name to `drop_rules` in `filters.toml`.
 
-```
-systemctl --user disable --now jobhunt.timer
-```
+## Daily timer
 
-Установить (если проект лежит не в `~/jobhunt`, поправьте `WorkingDirectory` в `jobhunt.service`):
+A systemd user timer runs the search every day at 10:00. A missed run is not made up for. The timer skips a run on battery power or on a connection that NetworkManager marks as metered; a manual run checks neither.
+
+If the project is not in `~/jobhunt`, correct the paths here and `WorkingDirectory` in `jobhunt.service`.
 
 ```
 cp ~/jobhunt/systemd/jobhunt.service.example ~/jobhunt/systemd/jobhunt.service
@@ -103,13 +115,10 @@ systemctl --user daemon-reload
 systemctl --user enable --now jobhunt.timer
 ```
 
-## Настройки
+Log: `journalctl --user -u jobhunt.service`. Switch off: `systemctl --user disable --now jobhunt.timer`.
 
-Всё в `~/jobhunt/config.toml`. Список источников: `sources` (`himalayas`, `hn`, `larajobs`, `jobicy`, `workingnomads`, `wwr`, `jobspresso`, `remoteok`, `remotive`, `workable`, `remotefirstjobs`, `getonbrd`, `jobgether`, `telegram`, `djinni`, `habr`, `getmatch`, `landingjobs`, `arbeitnow`, `wpjobs`, `hnjobs`, `ats`). Каналы Telegram для источника `telegram`: `telegram_channels`, только публичные, читаются через `t.me/s/<канал>`. Порог зарплаты и типы занятости: `salary_min_usd_month`, `employment`. Страны, резидентом которых меня можно нанять: `allowed_countries`, по ним модель решает, можно ли нанять. Пустой список говорит модели «любая страна». Факты о кандидате, которых нет в резюме: `candidate_notes`. Порог оценки модели и штраф за найм только из Европы: `min_fit`, `europe_penalty`; без них порога и штрафа нет. Модель и усилие рассуждения: раздел `[llm]`, поля `model` и `effort`; там же `batch_size`, `max_batches_per_run`, `parallel_batches` (сколько пачек проверять одновременно, без этого поля по одной) и `timeout_sec`.
-
-## Тесты
+## Tests
 
 ```
-cd ~/jobhunt
 python3 -m unittest discover -s tests
 ```

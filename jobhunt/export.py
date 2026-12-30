@@ -20,12 +20,12 @@ from jobhunt.store import Store, StoredVacancy
 STORE_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 _EMPLOYMENT_LABELS = {
     "full_time": "full-time",
-    "contract": "контракт",
+    "contract": "contract",
     "part_time": "part-time",
-    "internship": "стажировка",
-    "other": "другое",
+    "internship": "internship",
+    "other": "other",
 }
-_NO_SALARY = "не указана"
+_NO_SALARY = "not stated"
 _UNSAFE_URL_CHARS = re.compile(r"[\s\x00-\x1f\x7f]")
 _EMAIL = re.compile(r"[^\s@<>\"'?&%/]+@[^\s@<>\"'?&%/]+\.[^\s@<>\"'?&%/]+")
 
@@ -103,7 +103,7 @@ def _employment(facts: dict) -> str:
     for item in _facts_list(facts, "employment"):
         if isinstance(item, str) and item.strip():
             labels.append(_EMPLOYMENT_LABELS.get(item.strip(), item.strip()))
-    return ", ".join(labels) if labels else "не указана"
+    return ", ".join(labels) if labels else "not stated"
 
 
 def _geo(sv: StoredVacancy) -> str:
@@ -114,11 +114,11 @@ def format_salary(facts: dict) -> str:
     low = _number(facts.get("salary_min_usd_month"))
     high = _number(facts.get("salary_max_usd_month"))
     if low is not None and high is not None:
-        text = f"${int(low)}–{int(high)}/мес"
+        text = f"${int(low)}–{int(high)}/month"
     elif low is not None:
-        text = f"от ${int(low)}/мес"
+        text = f"from ${int(low)}/month"
     elif high is not None:
-        text = f"до ${int(high)}/мес"
+        text = f"up to ${int(high)}/month"
     else:
         text = _NO_SALARY
     note = _text(facts.get("salary_note"))
@@ -151,8 +151,8 @@ details { margin-top: 1.5rem; }
 summary { cursor: pointer; font-weight: 600; margin-bottom: .5rem; }
 """
 
-_MAIN_HEAD = ("Оценка", "Вакансия", "Зарплата", "География", "Занятость", "Контакты", "Источник", "Дата", "Кратко")
-_REJECTED_HEAD = ("Вакансия", "Компания", "Причина", "Источник")
+_MAIN_HEAD = ("Fit", "Posting", "Salary", "Location", "Employment", "Contacts", "Source", "Date", "Summary")
+_REJECTED_HEAD = ("Posting", "Company", "Reason", "Source")
 
 
 def _row(cells: list[str]) -> str:
@@ -200,7 +200,7 @@ def _problems_block(problems: Sequence[str]) -> str:
     if not problems:
         return ""
     items = "".join(f"<li>{_e(p)}</li>" for p in problems)
-    return f'<div class="problems"><h2>Проблемы последнего запуска</h2><ul>{items}</ul></div>\n'
+    return f'<div class="problems"><h2>Problems of the last run</h2><ul>{items}</ul></div>\n'
 
 
 def _batch_label(batch: str) -> str:
@@ -209,33 +209,33 @@ def _batch_label(batch: str) -> str:
 
 def render_html(accepted: list[StoredVacancy], rejected: list[StoredVacancy], generated_at: str, batch: str = "",
                 problems: Sequence[str] = (), queued: int = 0, archive_link: bool = False) -> str:
-    meta = f"Собрано {generated_at}"
+    meta = f"Built {generated_at}"
     if batch:
-        meta += f" · порция от {_batch_label(batch)}"
-    meta += f" · вакансий: {len(accepted)}"
+        meta += f" · batch of {_batch_label(batch)}"
+    meta += f" · postings: {len(accepted)}"
     if queued > 0:
-        meta += f" · в очереди на проверку: {queued}"
+        meta += f" · waiting for the model: {queued}"
     if accepted:
         body = _table(_MAIN_HEAD, [_accepted_row(sv) for sv in accepted], "main")
     else:
-        body = "<p>Подходящих вакансий пока нет</p>"
+        body = "<p>No suitable postings yet</p>"
     if rejected:
         body += (
-            f"<details><summary>Отсеяно после проверки: {len(rejected)}</summary>"
+            f"<details><summary>Rejected after a check: {len(rejected)}</summary>"
             + _table(_REJECTED_HEAD, [_rejected_row(sv) for sv in rejected])
             + "</details>"
         )
     if archive_link:
-        body += '<p class="meta"><a href="archive/">Прежние порции</a></p>'
+        body += '<p class="meta"><a href="archive/">Earlier batches</a></p>'
     return (
-        '<!DOCTYPE html>\n<html lang="ru">\n<head>\n'
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n'
         '<meta charset="utf-8">\n'
         '<meta name="referrer" content="no-referrer">\n'
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n"
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        "<title>Вакансии</title>\n"
+        "<title>Jobs</title>\n"
         f"<style>{_CSS}</style>\n</head>\n<body>\n"
-        f"<h1>Подходящие вакансии</h1>\n<p class=\"meta\">{_e(meta)}</p>\n{_problems_block(problems)}{body}\n</body>\n</html>\n"
+        f"<h1>Suitable jobs</h1>\n<p class=\"meta\">{_e(meta)}</p>\n{_problems_block(problems)}{body}\n</body>\n</html>\n"
     )
 
 

@@ -1,6 +1,8 @@
 import unittest
 from datetime import date
 
+from jobhunt import prefilter as module
+from jobhunt.filters import REJECT, Filters
 from jobhunt.model import Vacancy
 from jobhunt.prefilter import (
     mentions_fullstack_ts,
@@ -9,9 +11,13 @@ from jobhunt.prefilter import (
     mentions_php,
     non_russian_cyrillic,
     other_latin_language,
-    prefilter,
     ukraine_in_location,
 )
+
+
+def prefilter(vacancy, today, max_age_days, **filters):
+    """The filter with every reject switch on, unless the test says otherwise."""
+    return module.prefilter(vacancy, today, Filters(**{"max_age_days": max_age_days, "reject": REJECT, **filters}))
 
 
 class PrefilterTest(unittest.TestCase):
@@ -62,14 +68,14 @@ class PrefilterTest(unittest.TestCase):
 
     def test_prefilter_looks_at_title_and_description_only(self):
         today = date(2026, 12, 15)
-        self.assertEqual(prefilter(Vacancy("s", "1", "u", "Backend Engineer", tags="php, laravel"), today, 30), "не тот стек")
+        self.assertEqual(prefilter(Vacancy("s", "1", "u", "Backend Engineer", tags="php, laravel"), today, 30), "wrong stack")
         self.assertEqual(prefilter(Vacancy("s", "1", "u", "Senior PHP Engineer"), today, 30), "")
         self.assertEqual(prefilter(Vacancy("s", "1", "u", "Backend Engineer", description="We use Symfony"), today, 30), "")
-        self.assertEqual(prefilter(Vacancy("s", "1", "u", "Backend Engineer", description="Go, Rust"), today, 30), "не тот стек")
+        self.assertEqual(prefilter(Vacancy("s", "1", "u", "Backend Engineer", description="Go, Rust"), today, 30), "wrong stack")
 
     def test_prefilter_age_and_junior(self):
         today = date(2026, 12, 15)
-        self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP dev", posted_at="2026-11-14"), today, 30), "старше 30 дней")
+        self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP dev", posted_at="2026-11-14"), today, 30), "older than 30 days")
         self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP dev", posted_at="2026-11-15"), today, 30), "")
         self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP dev", posted_at=""), today, 30), "")
         for title in ("Junior PHP Developer", "PHP Intern", "PHP Internship", "Trainee PHP dev", "Entry-level PHP dev"):
@@ -82,9 +88,9 @@ class PrefilterTest(unittest.TestCase):
         def check(title, description=""):
             return prefilter(Vacancy("s", "1", "u", title, description=description), today, 30)
 
-        self.assertEqual(check("PHPエンジニア", "自動車整備予約システムの開発。Laravel、MySQLを使用します。"), "язык вакансии")
-        self.assertEqual(check("PHP 后端开发", "负责后端开发，熟悉 Laravel、MySQL、Redis"), "язык вакансии")
-        self.assertEqual(check("PHP 개발자", "백엔드 개발, Laravel 경험 우대"), "язык вакансии")
+        self.assertEqual(check("PHPエンジニア", "自動車整備予約システムの開発。Laravel、MySQLを使用します。"), "posting language")
+        self.assertEqual(check("PHP 后端开发", "负责后端开发，熟悉 Laravel、MySQL、Redis"), "posting language")
+        self.assertEqual(check("PHP 개발자", "백엔드 개발, Laravel 경험 우대"), "posting language")
         self.assertEqual(check("Senior PHP Engineer (東京)", "Remote team, Laravel and MySQL, English only."), "")
         self.assertEqual(check("Senior PHP Engineer", "Удалённо, Laravel. µ-services, ª"), "")
         self.assertEqual(check("PHP разработчик", "Удалённая работа на Laravel."), "")
@@ -110,7 +116,7 @@ class PrefilterTest(unittest.TestCase):
                    "and a yearly budget for learning. Nice to have: experience with Vue, queues and de-facto standards.")
         for title, text in (portuguese, german):
             self.assertTrue(other_latin_language(title + "\n" + text), title)
-            self.assertEqual(prefilter(Vacancy("s", "1", "u", title, description=text), date(2026, 12, 15), 30), "язык вакансии")
+            self.assertEqual(prefilter(Vacancy("s", "1", "u", title, description=text), date(2026, 12, 15), 30), "posting language")
         self.assertFalse(other_latin_language(english[0] + "\n" + english[1]))
         self.assertEqual(prefilter(Vacancy("s", "1", "u", english[0], description=english[1]), date(2026, 12, 15), 30), "")
         self.assertFalse(other_latin_language("Desenvolvedor PHP para o time de produto em São Paulo"))  # too short to tell
@@ -125,13 +131,13 @@ class PrefilterTest(unittest.TestCase):
         self.assertTrue(non_russian_cyrillic(ukrainian))
         self.assertFalse(non_russian_cyrillic(russian))  # one Ukrainian word in a Russian text
         self.assertFalse(non_russian_cyrillic("PHP розробник"))  # too short to tell
-        self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP Developer", description=ukrainian), date(2026, 12, 15), 30), "язык вакансии")
+        self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP Developer", description=ukrainian), date(2026, 12, 15), 30), "posting language")
         self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP разработчик", description=russian), date(2026, 12, 15), 30), "")
 
     def test_ukraine_in_a_short_location_line(self):
         for location in ("Ukraine", "Poland, Ukraine", "Europe or Ukraine", "Remote (Kyiv or abroad)", "Львів", "Odesa"):
             self.assertTrue(ukraine_in_location(location), location)
-            self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP dev", location=location), date(2026, 12, 15), 30), "Украина")
+            self.assertEqual(prefilter(Vacancy("s", "1", "u", "PHP dev", location=location), date(2026, 12, 15), 30), "Ukraine")
         long_list = "Albania, Andorra, Austria, Belarus, Belgium, Georgia, Poland, Ukraine"
         for location in (long_list, "Odessa, TX", "Worldwide", ""):
             self.assertFalse(ukraine_in_location(location), location)
@@ -141,7 +147,7 @@ class PrefilterTest(unittest.TestCase):
         for title in ("Senior WordPress Developer", "PHP Developer (Drupal)", "Magento 2 Backend Engineer", "1C-Bitrix developer",
                       "Битрикс24 разработчик", "Shopify + WooCommerce dev", "Craft CMS developer", "TYPO3 PHP Entwickler"):
             self.assertTrue(cms_without_framework(title, "PHP, MySQL, themes and plugins"), title)
-            self.assertEqual(prefilter(Vacancy("s", "1", "u", title, description="PHP, MySQL"), today, 30), "CMS, не фреймворк")
+            self.assertEqual(prefilter(Vacancy("s", "1", "u", title, description="PHP, MySQL"), today, 30), "CMS, no framework")
         self.assertFalse(cms_without_framework("Senior Craft CMS / PHP Developer", "Craft CMS and Laravel"))
         self.assertFalse(cms_without_framework("Senior PHP Developer", "We also run a WordPress blog"))  # the model decides
         self.assertEqual(prefilter(Vacancy("s", "1", "u", "WordPress + Symfony developer"), today, 30), "")

@@ -1,0 +1,43 @@
+# What counts as a suitable job. Copy this file to filters.toml and edit the copy: git ignores it.
+# A misspelled name or value stops the run with a message that names it.
+
+# Older postings are not read.
+max_age_days = 30
+# A posting whose highest stated salary is below this is rejected; one without a salary passes with a note.
+salary_min_usd_month = 3000
+# Any of: full_time, contract, part_time, internship, other.
+employment = ["full_time", "contract"]
+# Countries you can be hired in as a resident. An empty list means any country.
+allowed_countries = ["Georgia", "Armenia"]
+# The model scores each posting against your CV from 0 to 100; below this it is rejected.
+min_fit = 40
+# Points taken from the score when a job is open to Europe only.
+europe_penalty = 20
+# What the model should know about you besides the CV, one fact per line,
+# for example "has no commercial experience in Go, wants to learn it at work".
+candidate_notes = []
+# The language of the short summaries the model writes for the page.
+summary_language = "English"
+# Rules on trial that drop postings before the model: other_backend, go_required, office_label.
+# `python3 -m jobhunt rules` tells whether they are safe to enable.
+drop_rules = []
+
+# The kinds of role to look for. A stack that is off is neither searched for nor accepted.
+[stacks]
+php = true                    # PHP with a framework
+typescript_fullstack = true   # frontend and a Node.js backend, both in TypeScript
+go = true
+# What a Go role may ask for: "learn" (no Go needed), "basic", "unclear" (nothing said), "required" (commercial Go).
+# Add "required" if you have commercial Go experience.
+go_experience = ["learn", "basic", "unclear"]
+
+[postings]
+languages = ["english", "russian"]   # one or both
+remote_only = true                   # false: hybrid and office jobs pass too, with a note
+
+# true: reject such postings.
+[reject]
+junior = true
+cms_roles = true          # WordPress, Magento, Shopify and the like without a PHP framework
+russian_employers = false
+ukraine = false           # Ukrainian employers, teams in Ukraine, postings that require Ukrainian

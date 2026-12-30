@@ -241,7 +241,7 @@ def _new_addresses(ctx: FetchContext) -> list[AtsProbe]:
     keys: set[str] = set()
     result: list[AtsProbe] = []
     probed = 0
-    for company in ctx.store.php_companies():
+    for company in ctx.store.companies(ctx.stacks[0]):
         if probed >= PROBE_COMPANIES_PER_RUN:
             break
         key = company_key(company)
@@ -278,4 +278,4 @@ def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
         failed += bad_pages
         remember(address, result)
         yield from unique_fresh(postings, ctx.cutoff, seen)
-    raise_if_failed(failed, "сайты найма не ответили")
+    raise_if_failed(failed, "hiring sites did not answer")

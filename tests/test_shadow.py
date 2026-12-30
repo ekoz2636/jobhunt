@@ -53,7 +53,7 @@ class RulesTest(unittest.TestCase):
         office = v(location="hybrid")
         self.assertEqual(shadow.dropped_by(office, ()), "")
         self.assertEqual(shadow.dropped_by(office, ("go_required",)), "")
-        self.assertEqual(shadow.dropped_by(office, ("office_label",)), "правило office_label: не удалёнка")
+        self.assertEqual(shadow.dropped_by(office, ("office_label",)), "rule office_label: not remote")
 
 
 class ReportTest(unittest.TestCase):
@@ -63,23 +63,23 @@ class ReportTest(unittest.TestCase):
     def test_too_few_accepted_is_too_early(self):
         text = shadow.report([judged(v(location="hybrid"), "rejected"), judged(v(), "accepted")], [v_ready()])
         section = self.section(text)
-        self.assertIn("рано решать: принятых 1 из 100", section)
-        self.assertIn("отсеяло бы новых: 1, из них принятых моделью: 0", section)
-        self.assertIn("сейчас в очереди: 1", section)
+        self.assertIn("too early to tell: accepted 1 of 100", section)
+        self.assertIn("would have dropped of the new ones: 1, accepted by the model among them: 0", section)
+        self.assertIn("waiting now: 1", section)
 
     def test_enough_accepted_without_a_loss_may_be_switched_on(self):
         text = shadow.report([judged(v(), "accepted")] * shadow.ENOUGH_ACCEPTED, [])
-        self.assertIn("можно включать", self.section(text))
+        self.assertIn("may be enabled", self.section(text))
 
     def test_verdicts_made_before_the_rules_are_no_evidence_for_them(self):
         old = [judged(v(), "accepted", "2026-12-20T04:30:00")] * shadow.ENOUGH_ACCEPTED
-        self.assertIn("принятых 0 из 100", self.section(shadow.report(old, [])))
+        self.assertIn("accepted 0 of 100", self.section(shadow.report(old, [])))
 
     def test_a_lost_posting_forbids_the_rule_and_is_named(self):
         for moment in ("2026-12-20T04:30:00", "2027-01-10T04:30:00"):
             lost = judged(v(title="Lost one", location="hybrid"), "accepted", moment)
             section = self.section(shadow.report([lost] + [judged(v(), "accepted")] * shadow.ENOUGH_ACCEPTED, []))
-            self.assertIn("НЕ ВКЛЮЧАТЬ", section)
+            self.assertIn("DO NOT ENABLE", section)
             self.assertIn("Lost one (60) https://x/1", section)
 
 

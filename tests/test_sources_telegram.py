@@ -60,7 +60,7 @@ class TelegramTest(unittest.TestCase):
                 got.append(v.source_id)
         self.assertEqual(http.calls, ["https://t.me/s/remote_php_jobs"])
         self.assertEqual(len(got), 2)
-        self.assertIn("недопустимое имя канала", str(err.exception))
+        self.assertIn("invalid channel name", str(err.exception))
 
     def test_no_channels_means_no_requests(self):
         http = FakeHttp({})

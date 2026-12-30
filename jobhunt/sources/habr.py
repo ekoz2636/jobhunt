@@ -3,12 +3,11 @@ from collections.abc import Iterator
 
 from jobhunt.http import HttpError
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import (FetchContext, is_fresh, job_list, job_posting_ld, label, raise_if_failed,
+from jobhunt.sources._common import (QUERIES, FetchContext, is_fresh, job_list, job_posting_ld, label, raise_if_failed,
                                      text)
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "habr"
-QUERIES = ("php", "laravel", "symfony", "typescript", "golang")
 URL = "https://career.habr.com/api/frontend/vacancies?q={q}&remote=true&page={n}"
 SITE = "https://career.habr.com"
 MAX_PAGES = 5
@@ -51,7 +50,7 @@ def _total_pages(payload: object) -> int:
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
     failed = 0
-    for q in QUERIES:
+    for q in ctx.queries(QUERIES):
         for n in range(1, MAX_PAGES + 1):
             payload = ctx.http.get_json(URL.format(q=q, n=n))
             for v in parse(payload):
@@ -70,4 +69,4 @@ def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
                 yield v
             if n >= _total_pages(payload):
                 break
-    raise_if_failed(failed, "не открылись страницы вакансий")
+    raise_if_failed(failed, "posting pages did not open")

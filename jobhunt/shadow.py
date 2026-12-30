@@ -73,36 +73,36 @@ class Rule:
 
 
 RULES: dict[str, Rule] = {
-    "other_backend": Rule(other_backend, "бэкенд не на Node.js"),
-    "go_required": Rule(go_required, "Go: нужен коммерческий опыт"),
-    "office_label": Rule(office_label, "не удалёнка"),
+    "other_backend": Rule(other_backend, "backend not on Node.js"),
+    "go_required": Rule(go_required, "Go: commercial experience required"),
+    "office_label": Rule(office_label, "not remote"),
 }
 
 
 def dropped_by(v: Vacancy, names: Iterable[str]) -> str:
     """The reason of the first of the named rules that drops the posting, or ""."""
-    return next((f"правило {name}: {RULES[name].reason}" for name in names if RULES[name].matches(v)), "")
+    return next((f"rule {name}: {RULES[name].reason}" for name in names if RULES[name].matches(v)), "")
 
 
 def report(judged: list[StoredVacancy], queue: list[StoredVacancy], enabled: Iterable[str] = ()) -> str:
     """What the rules would have done with the postings the model has judged."""
     fresh = [s for s in judged if s.decided_at >= SINCE]
     accepted = sum(1 for s in fresh if s.status == "accepted")
-    lines = [f"Проверено моделью с {SINCE[:16].replace('T', ' ')}: {len(fresh)}, из них принято {accepted}",
-             f"До этого момента (на этих данных правила подбирались): {len(judged) - len(fresh)}"]
+    lines = [f"Judged by the model since {SINCE[:16].replace('T', ' ')}: {len(fresh)}, accepted of them: {accepted}",
+             f"Before that (the rules were picked on this data): {len(judged) - len(fresh)}"]
     for name, rule in RULES.items():
         hits = [s for s in judged if rule.matches(s.vacancy)]
         new = [s for s in hits if s.decided_at >= SINCE]
         lost, old_lost = ([s for s in group if s.status == "accepted"] for group in (new, hits))
         if old_lost:
-            state = "НЕ ВКЛЮЧАТЬ: теряет принятые вакансии"
+            state = "DO NOT ENABLE: loses accepted postings"
         elif accepted < ENOUGH_ACCEPTED:
-            state = f"рано решать: принятых {accepted} из {ENOUGH_ACCEPTED}"
+            state = f"too early to tell: accepted {accepted} of {ENOUGH_ACCEPTED}"
         else:
-            state = "можно включать: потерь нет"
-        lines += ["", f"{name} ({rule.reason}){' [включено]' if name in enabled else ''}: {state}",
-                  f"  отсеяло бы новых: {len(new)}, из них принятых моделью: {len(lost)}",
-                  f"  за всё время: {len(hits)}, из них принятых моделью: {len(old_lost)}",
-                  f"  сейчас в очереди: {sum(1 for s in queue if rule.matches(s.vacancy))}"]
-        lines += [f"  потеря: {s.vacancy.title} ({s.fit}) {s.vacancy.url}" for s in old_lost]
+            state = "may be enabled: no losses"
+        lines += ["", f"{name} ({rule.reason}){' [enabled]' if name in enabled else ''}: {state}",
+                  f"  would have dropped of the new ones: {len(new)}, accepted by the model among them: {len(lost)}",
+                  f"  over all time: {len(hits)}, accepted by the model among them: {len(old_lost)}",
+                  f"  waiting now: {sum(1 for s in queue if rule.matches(s.vacancy))}"]
+        lines += [f"  loss: {s.vacancy.title} ({s.fit}) {s.vacancy.url}" for s in old_lost]
     return "\n".join(lines)

@@ -7,7 +7,7 @@ from jobhunt.sources.rss import parse_rss
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "djinni"
-KEYWORDS = ("PHP", "Fullstack", "Golang")
+KEYWORDS = {"php": ("PHP",), "typescript_fullstack": ("Fullstack",), "go": ("Golang",)}
 URL = "https://djinni.co/jobs/rss/?primary_keyword={keyword}"
 
 
@@ -28,5 +28,5 @@ def parse(xml: str) -> list[Vacancy]:
 
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
-    for keyword in KEYWORDS:
+    for keyword in ctx.queries(KEYWORDS):
         yield from unique_fresh(parse(ctx.http.get_text(URL.format(keyword=keyword))), ctx.cutoff, seen)

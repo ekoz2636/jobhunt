@@ -8,17 +8,19 @@ from unittest import mock
 
 from jobhunt import __main__ as cli
 from jobhunt.store import Store
-from tests.fakes import FakeHttp
+from tests.fakes import ROOT, FakeHttp
 from tests.test_pipeline import NOW, Base, boom, good_runner, php, src
 
 
 class CliTest(Base):
     def config_file(self) -> Path:
         # a config.toml in the temp dir: root-relative paths follow it, the CV path is overridden by text
-        text = (Path(__file__).resolve().parent.parent / "config.example.toml").read_text(encoding="utf-8")
+        text = (ROOT / "config.example.toml").read_text(encoding="utf-8")
         lines = [l if not l.startswith("cv_path") else f'cv_path = "{self.cv}"' for l in text.splitlines()]
         path = self.dir / "config.toml"
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        filters = (ROOT / "filters.example.toml").read_text(encoding="utf-8")
+        (self.dir / "filters.toml").write_text(filters, encoding="utf-8")
         return path
 
     def main(self, *argv, **kw):
@@ -37,11 +39,11 @@ class CliTest(Base):
             self.assertEqual(code, 2)
             self.assertIn("usage", err)
 
-    def test_missing_config_is_one_russian_line_and_code_2(self):
+    def test_missing_config_is_one_line_and_code_2(self):
         code, out, err = self.main("run", "--config", str(self.dir / "nope.toml"))
         self.assertEqual(code, 2)
         self.assertEqual(len((out + err).strip().splitlines()), 1)
-        self.assertIn("Не найден файл настроек", out + err)
+        self.assertIn("Settings file not found", out + err)
 
     def test_run_prints_summary_and_returns_0(self):
         path = self.config_file()
@@ -55,7 +57,7 @@ class CliTest(Base):
         self.assertEqual(code, 0)
         self.assertIn("hn: 1", out)
         self.assertIn("himalayas: 0", out)
-        self.assertIn("Файл: ", out)
+        self.assertIn("File: ", out)
 
     def test_rules_prints_the_report_and_changes_nothing(self):
         path = self.config_file()
@@ -73,7 +75,7 @@ class CliTest(Base):
         with open(lock, "w") as f:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             code, out, err = self.main("run", "--config", str(path), "--no-notify")
-        self.assertEqual((code, out.strip()), (0, "Уже выполняется другой запуск"))
+        self.assertEqual((code, out.strip()), (0, "Another run is in progress"))
 
     def test_run_notifies_about_a_model_problem_but_not_about_one_board(self):
         path = self.config_file()
@@ -89,7 +91,7 @@ class CliTest(Base):
                       sources={n: boom if n == "hn" else src() for n in names})
         self.store = Store(":memory:")
         self.assertEqual(calls[0][1]["problems"],
-                         ["Модель не ответила, проверка вакансий отложена до следующего запуска"])
+                         ["The model did not answer, the check is put off until the next run"])
         self.assertEqual(calls[1][1]["problems"], [])
 
     def test_export_while_a_run_holds_the_lock(self):
@@ -100,7 +102,7 @@ class CliTest(Base):
         with open(lock, "w") as f:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             code, out, err = self.main("export", "--config", str(path))
-        self.assertEqual((code, out.strip()), (0, "Уже выполняется другой запуск"))
+        self.assertEqual((code, out.strip()), (0, "Another run is in progress"))
         self.assertFalse((self.dir / "out" / "vacancies.html").exists())
 
     def test_export_that_raises_is_one_line_and_code_1(self):
@@ -108,7 +110,7 @@ class CliTest(Base):
         with mock.patch.object(cli.export, "export", side_effect=OSError("disk\nfull")):
             code, out, err = self.main("export", "--config", str(path))
         self.assertEqual(code, 1)
-        self.assertEqual(out.strip(), "Выгрузка: ошибка: OSError: disk full")
+        self.assertEqual(out.strip(), "Export: error: OSError: disk full")
         self.assertNotIn("Traceback", out + err)
 
     def test_export_rebuilds_files_from_the_database_and_prints_the_path(self):

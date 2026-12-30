@@ -1,11 +1,10 @@
 from collections.abc import Iterator
 
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import FetchContext, job_list, join, label, salary, text, unique_fresh
+from jobhunt.sources._common import QUERIES, FetchContext, job_list, join, label, salary, text, unique_fresh
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "remoteok"
-TAGS = ("php", "laravel", "symfony", "typescript", "golang")
 URL = "https://remoteok.com/api?tag={tag}"
 
 
@@ -39,5 +38,5 @@ def parse(payload: object) -> list[Vacancy]:
 
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
-    for tag in TAGS:
+    for tag in ctx.queries(QUERIES):
         yield from unique_fresh(parse(ctx.http.get_json(URL.format(tag=tag))), ctx.cutoff, seen)

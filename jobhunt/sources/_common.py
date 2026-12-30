@@ -6,8 +6,14 @@ from html.parser import HTMLParser
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
+from jobhunt.filters import STACKS
 from jobhunt.http import HttpError
 from jobhunt.model import Vacancy
+
+# What to type into the search of a board, by stack.
+QUERIES = {"php": ("php", "laravel", "symfony"), "typescript_fullstack": ("typescript",), "go": ("golang",)}
+# For the boards whose search understands a phrase.
+PHRASE_QUERIES = {**QUERIES, "typescript_fullstack": ("full%20stack%20typescript",)}
 
 
 @dataclass
@@ -18,6 +24,11 @@ class FetchContext:
     telegram_channels: tuple[str, ...] = ()  # channel names from the config
     today: str = ""  # YYYY-MM-DD
     store: object = None  # the Store, for sources that keep their own records
+    stacks: tuple[str, ...] = STACKS  # the stacks to look for
+
+    def queries(self, by_stack: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
+        """The queries of the stacks that are switched on."""
+        return tuple(q for stack in self.stacks for q in by_stack[stack])
 
 
 def text(value: object) -> str:

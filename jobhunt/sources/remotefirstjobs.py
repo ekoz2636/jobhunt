@@ -9,7 +9,7 @@ from jobhunt.sources.rss import parse_rss
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "remotefirstjobs"
-FEEDS = ("php", "fullstack", "golang")
+FEEDS = {"php": ("php",), "typescript_fullstack": ("fullstack",), "go": ("golang",)}
 URL = "https://remotefirstjobs.com/rss/jobs/{feed}.rss"
 _ARTICLE = re.compile(r"<article\b[^>]*>(.*?)</article>", re.IGNORECASE | re.DOTALL)
 _HEADING = re.compile(r"<h2\b[^>]*>\s*Job Description\s*</h2>", re.IGNORECASE)
@@ -40,7 +40,7 @@ def page_text(page: str) -> str:
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
     failed = 0
-    items = (item for feed in FEEDS for item in parse_rss(ctx.http.get_text(URL.format(feed=feed))))
+    items = (item for feed in ctx.queries(FEEDS) for item in parse_rss(ctx.http.get_text(URL.format(feed=feed))))
     for item in items:
         v = parse_item(item)
         if not v.source_id or v.source_id in seen or not is_fresh(v, ctx.cutoff) or ctx.is_known(NAME, v.source_id):
@@ -54,4 +54,4 @@ def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
             failed += 1  # not stored, so the next run tries again
             continue
         yield v
-    raise_if_failed(failed, "не открылись страницы вакансий")
+    raise_if_failed(failed, "posting pages did not open")

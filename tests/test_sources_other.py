@@ -4,7 +4,7 @@ from jobhunt.http import HttpError
 from jobhunt.sources import REMOTE_ONLY, SOURCES, FetchContext
 from jobhunt.sources import hn, larajobs, rss
 from jobhunt.prefilter import mentions_php
-from tests.fakes import FakeHttp
+from tests.fakes import ALL_QUERIES, FakeHttp
 
 ROW = ('<a class="job-row direct" style="--pill-bg:#f1efed" href="/jobs/mailerlite-engineering-manager-8364">'
        '<span class="job-role"><span class="role-copy"><span class="job-title">Engineering Manager</span>'
@@ -320,7 +320,7 @@ class HnTests(unittest.TestCase):
                             {"objectID": "8", "title": "Ask HN: Who is hiring? (Y)"}]}
         responses = {THREADS_URL: threads}
         for story in (9, 8):
-            for q in hn.QUERIES:
+            for q in ALL_QUERIES:
                 responses[comments_url(story, q)] = {"hits": []}
         responses[comments_url(9, "php")] = {"hits": [hn_hit("1", 9), hn_hit("2", 9, created="2026-10-01T00:00:00Z")]}
         responses[comments_url(9, "laravel")] = {"hits": [hn_hit("1", 9)]}
@@ -328,7 +328,7 @@ class HnTests(unittest.TestCase):
         got = list(hn.fetch(FetchContext(http, "2026-11-15", lambda *_: False)))
         self.assertEqual([v.source_id for v in got], ["1"])
         self.assertEqual(http.calls, [THREADS_URL] + [comments_url(s, q) for s in (9, 8)
-                                                      for q in hn.QUERIES])
+                                                      for q in ALL_QUERIES])
 
     def test_fetch_threads_error_propagates(self):
         with self.assertRaises(HttpError):
@@ -399,7 +399,7 @@ class RssTests(unittest.TestCase):
 
     def test_jobspresso_maps_listing_fields(self):
         base = "https://jobspresso.co/?feed=job_feed&search_keywords={}"
-        *first, last = rss.JOBSPRESSO_QUERIES
+        *first, last = ALL_QUERIES
         http = FakeHttp({**{base.format(q): JOBSPRESSO_XML for q in first}, base.format(last): JOBSPRESSO_XML})
         got = list(rss.fetch_jobspresso(FetchContext(http, "2026-11-15", lambda *_: False)))
         self.assertEqual([v.source_id for v in got], ["https://jp.example/job/1/", "https://jp.example/job/2/"])
@@ -410,11 +410,11 @@ class RssTests(unittest.TestCase):
                           "US$137k - US$171k", "Full text", "2026-12-14", "https://jp.example/job/1/"))
         self.assertEqual((got[1].description, got[1].company, got[1].posted_at, got[1].salary, got[1].employment,
                           got[1].tags), ("only desc", "", "", "", "", ""))
-        self.assertEqual(len(http.calls), len(rss.JOBSPRESSO_QUERIES))
+        self.assertEqual(len(http.calls), len(ALL_QUERIES))
 
     def test_jobspresso_feed_that_is_not_xml_is_an_error_after_the_good_ones_are_yielded(self):
         base = "https://jobspresso.co/?feed=job_feed&search_keywords={}"
-        *first, last = rss.JOBSPRESSO_QUERIES
+        *first, last = ALL_QUERIES
         http = FakeHttp({**{base.format(q): JOBSPRESSO_XML for q in first}, base.format(last): "garbage"})
         got = []
         with self.assertRaises(ValueError):

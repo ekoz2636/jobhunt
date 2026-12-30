@@ -1,11 +1,10 @@
 from collections.abc import Iterator
 
 from jobhunt.model import Vacancy
-from jobhunt.sources._common import FetchContext, is_fresh, job_list, join, label, salary, text, unique_fresh
+from jobhunt.sources._common import PHRASE_QUERIES, FetchContext, is_fresh, job_list, join, label, salary, text, unique_fresh
 from jobhunt.textutil import html_to_text, iso_date
 
 NAME = "himalayas"
-QUERIES = ("php", "laravel", "symfony", "full%20stack%20typescript", "golang")
 URL = "https://himalayas.app/jobs/api/search?q={q}&sort=recent&page={n}"
 MAX_PAGE = 30
 
@@ -36,7 +35,7 @@ KNOWN_PAGES_TO_STOP = 2
 
 def fetch(ctx: FetchContext) -> Iterator[Vacancy]:
     seen: set[str] = set()
-    for q in QUERIES:
+    for q in ctx.queries(PHRASE_QUERIES):
         known_pages = 0  # fully known pages in a row
         for n in range(1, MAX_PAGE + 1):
             page = parse(ctx.http.get_json(URL.format(q=q, n=n)))
